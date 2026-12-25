@@ -1,45 +1,87 @@
-# Owner workspace foundation (#5)
+# Owner workspace (#5)
 
-This is a provider-neutral implementation checkpoint. **Issue #5 is not accepted:** social provider selection is pending, and sign-in deliberately shows configuration guidance instead of creating an identity service. The authenticated workspace component is ready to connect to the selected provider, but is not yet exposed by the dashboard route. No account, deployment, or production credential has been created.
+Clerk now authenticates the owner routes and Convex independently verifies their identity and business membership. A provisioned owner can select a business, open its dashboard, save its business name, and reload the persisted result. Unrelated accounts get no workspace and cannot provision one. Issue #5 still needs a human Google OAuth smoke test before acceptance; the automated session helpers do not prove Google sign-in.
+
+## Approved development target and actual configuration
+
+The user selected the existing **aigent** Clerk application's development instance on 2026-12-25. No replacement or temporary claimable application was created. No claim URL or claim token is needed.
+
+| Setting | Verified value |
+| --- | --- |
+| Application | `aigent` / `app_3Ny3BHjub8KvDNsrp56sEJ1ifl5` |
+| Development instance | `ins_3Ny3BKlM66vGGBbdL6xerEK1Fp7` |
+| Verified token issuer | `https://regular-guppy-8581.clerk.accounts.dev` (no trailing slash) |
+| Google | Enabled and authenticatable, using Clerk's shared development OAuth credentials; Google email subaddresses are blocked by the existing setting |
+| Email | Enabled for sign-up and sign-in; required and verified at sign-up; `email_code` is the sole verification/sign-in strategy |
+| Password | Disabled and not required for new sign-ups; no password workflow is implemented |
+| Clerk Organizations | Disabled; not an application permission source |
+| Convex JWT template | `convex`, audience `convex`, lifetime 60 seconds, allowed clock skew 5 seconds; Clerk's signing keys |
+| Session policy | Maximum lifetime 604800 seconds (7 days); inactivity expiry disabled; multiple concurrent accounts per browser disabled |
+
+These values were pulled back through Clerk's configuration API after configuration. The template was created through its development Backend API. Disabling passwords does not erase an existing user's password; see Clerk's sign-in-options documentation. Production was not configured or changed. Vercel/domain work remains #7.
 
 ## Run locally
 
-Requires Node 20.9+ (the test wrapper uses `util.parseEnv`, available in Node 20.12+, and `import.meta.dirname`; use Node 22+ for development/tests).
+Requires Node 22+ for the development/test wrapper and the dependencies in the lockfile.
 
-1. `npm ci`
-2. In one terminal, `npm run dev:backend`. With no linked account/configuration this creates a local Convex deployment and `.env.local`; it does not require a cloud account. Keep it running.
-3. In another terminal, `npm run dev`. Open `http://localhost:3000`.
+1. Run `npm ci`.
+2. This checkout already has development keys in ignored `.env.local`, written by the Clerk CLI. On another machine, authenticate the Clerk CLI yourself if needed, then pull only the selected development instance:
 
-For the installed Convex 1.52 CLI, plain `convex dev` supports accountless local setup. `convex dev --local` is deprecated, and `convex deployment create local --select` rejects anonymous mode. Use the installed CLI help rather than copying older setup commands. The first run downloads the real Convex backend binary. Local state is in `.convex/`, which is ignored by Git.
+   ```sh
+   npx -y clerk@latest env pull --app app_3Ny3BHjub8KvDNsrp56sEJ1ifl5 --instance ins_3Ny3BKlM66vGGBbdL6xerEK1Fp7
+   ```
+
+   Keep `CLERK_SECRET_KEY` server-side and ignored. Do not rerun `clerk init` to create a replacement app, print keys into logs, or pull production keys for tests.
+3. Run `npm run dev:backend`. With no linked Convex project, the installed CLI creates an accountless local deployment and adds its URLs to `.env.local`. Leave it running. On first setup, its required issuer environment variable is missing; in a second terminal set it, then allow the watcher to finish:
+
+   ```sh
+   npx convex env set CLERK_JWT_ISSUER_DOMAIN https://regular-guppy-8581.clerk.accounts.dev
+   ```
+
+   `convex/convex.config.ts` declares the required variable; `convex/auth.config.ts` trusts that issuer and the `convex` audience. A missing issuer fails synchronization instead of accepting arbitrary tokens.
+4. Run `npm run dev` and open `http://localhost:3000/sign-in`. `OWNER_ORIGIN` defaults to `http://localhost:3000` only in development. For another local port, set that exact origin. Every deployed environment must explicitly configure its platform-controlled HTTPS `OWNER_ORIGIN`, matching Clerk's callbacks and authorized parties. Storefront hosts cannot render the owner routes. HTTP origins are accepted only on loopback.
+5. Sign in using a controlled development identity, then have the operator provision that verified identity as described below.
+
+The installed Convex CLI supports plain `convex dev` for accountless local development; deprecated `--local` instructions are unnecessary. Local state stays in ignored `.convex/`. No cloud Convex deployment is created by these commands.
 
 ## Identity and authorization
 
-Business IDs are stable Convex business IDs, independent of social-provider subjects, users and hostnames. An identity uses the verified `(issuer, subject)` pair. Explicit per-business membership grants the `owner` role; the schema currently permits only this Basic role. Bookable staff are not dashboard members. No Clerk Organizations or second membership source has been introduced.
+Business IDs are stable Convex business IDs, independent of users, social-provider accounts and hostnames. Clerk supplies a verified `(issuer, subject)` pair. Convex owns the explicit, active, per-business owner membership. Bookable staff are not dashboard members. No email-domain matching, automatic workspace creation, Clerk Organization role, or browser-supplied business context grants owner permission.
 
-Convex owns membership authority. Private queries and mutations get a verified identity from Convex's auth context and check the current active membership for the supplied business ID. Changing a URL or supplying a business ID grants no permission. Unknown verified identities receive an empty business list, not a new workspace. The owner check is centralized in `convex/lib/access.ts`; every future private operation must use it and check referenced records belong to that business. No public read is introduced in this slice.
+Private queries and mutations use `convex/lib/access.ts` to check current membership for the supplied business ID. Unknown verified identities get an empty business list. Changing the URL or calling Convex directly does not bypass the check. Every future private operation must use this check and validate that referenced records belong to the authorized business.
 
-Owner access can be revoked independently of the identity-provider session. Reactive workspace reads depend on membership records, so revocation invalidates active subscriptions; every later mutation checks membership again. Pilot status is manually managed business metadata, independent of membership. A paused pilot does not currently delete the business or revoke access.
+Owner membership revocation is independent of the Clerk session. Reactive reads depend on membership records, so an operator's revocation removes the active workspace; subsequent reads and writes fail immediately. Pilot participation remains business metadata and does not itself revoke membership.
+
+The Next.js proxy rejects owner routes on any other `Host`, ignores forwarded-host input for this decision, and uses the configured owner origin when building redirects. The owner route layout repeats the host check; dashboard pages also check the Clerk session. Clerk/Convex providers are confined to the owner route group, rather than loading identity UI on storefront pages. Owner responses are private and not cached.
+
+Only `/dashboard` and a single business-ID dashboard path are accepted as authentication return destinations. Sign-in/sign-up force those validated destinations, overriding redirect query input. Sign-out ends the Clerk browser session. A provider-ended session removes private UI and returns to sign-in; an unavailable Convex session offers explicit reconnection without losing the business destination. Google recovery and the existing account's verified-email code path are explained on sign-in. Account recovery never silently rebinds a membership to a different identity.
+
+Clerk's form steps use its supported hash routing inside the owner sign-in/sign-up pages. This preserves the validated return query through email-code steps and avoids remounting the server-rendered page while a verification request is pending. Host/session checks still protect every server request, and Convex remains the permission boundary.
+
+If initial token verification stays pending for ten seconds, the workspace replaces its connecting indicator with sign-in recovery. It does not mount private queries or show business details before Convex has verified authentication.
+
+Clerk's bearer JWTs are short-lived signed tokens. A token already copied by another client can remain valid until its expiry after sign-out/provider revocation. Convex rejects it after expiry; application membership revocation is the immediate backend authorization control. Tests verify both behaviors without weakening signature checks or substituting identities.
 
 ## Manual pilot provisioning
 
-Only deployment operators with Convex CLI access can invoke internal functions. There is no browser-accessible provisioning endpoint. Confirm the selected deployment before each operator action; never run test setup against production.
+Only deployment operators with Convex CLI access can invoke these internal functions. There is no browser-accessible provisioning endpoint. Confirm the selected deployment before every operator action. Never run test setup against production.
 
-After the provider is selected and configured, verify the owner's exact issuer and subject through its trusted administration tools. Do not bind an owner by a browser-supplied ID, email domain, or unverified email address. Use the exact issuer string used in verified tokens, including its trailing-slash convention.
+Verify the owner's exact Clerk user ID using trusted Clerk administration tools, and use the exact issuer above for this development instance. Do not bind an owner by a supplied email or an email domain. Once a user signs in with Google or a verified email, the Clerk user ID is the subject used by Convex.
 
 ```sh
-npx convex run operators:provision '{"provisioningKey":"pilot-business-reference","name":"Business name","issuer":"https://VERIFIED-ISSUER","subject":"VERIFIED-SUBJECT"}'
+npx convex run operators:provision '{"provisioningKey":"pilot-business-reference","name":"Business name","issuer":"https://regular-guppy-8581.clerk.accounts.dev","subject":"VERIFIED-DEVELOPMENT-CLERK-USER-ID"}'
 ```
 
-Replace these placeholders with verified nonproduction identity values during development. The returned ID is the business ID. Reusing the same provisioning key and owner returns the existing business; using that key with another owner fails. This function does not silently re-enable revoked access.
+The returned ID is the stable business ID. Reusing the same provisioning key and owner returns the existing business; using that key for another owner fails. Provisioning does not silently reactivate revoked access.
 
 ```sh
-npx convex run operators:setOwnerAccess '{"businessId":"BUSINESS-ID","issuer":"https://VERIFIED-ISSUER","subject":"VERIFIED-SUBJECT","active":false}'
+npx convex run operators:setOwnerAccess '{"businessId":"BUSINESS-ID","issuer":"https://regular-guppy-8581.clerk.accounts.dev","subject":"VERIFIED-DEVELOPMENT-CLERK-USER-ID","active":false}'
 npx convex run operators:setPilotStatus '{"businessId":"BUSINESS-ID","status":"paused"}'
 ```
 
-The operator may explicitly restore the same membership with `active:true`. Employee invitations and identity transfer are outside this slice.
+An operator can explicitly restore the same membership with `active:true`. Employee invitations and identity transfer remain outside this slice.
 
-## Verification
+## Automated verification
 
 ```sh
 npx playwright install chromium
@@ -48,17 +90,31 @@ npm run typecheck
 npm run build
 ```
 
-The test wrapper creates a fresh temporary project and accountless local Convex backend for every run, checks that the backend URL is loopback, runs Playwright with that URL, and stops/removes its local state afterward. It refuses to reuse a running Next.js server. It neither shares the developer's `.convex` data nor replaces persistence with mocks. First-run backend/browser downloads need internet. Backend default ports must be available; stop your development backend before testing.
+On 2026-12-25 the complete wrapper run passed all 16 Playwright checks (including Clerk setup), and both TypeScript checking and the optimized Next.js build passed. The development API confirmed no dedicated `aigent-e2e-` identities remained after cleanup.
 
-Current executable coverage: public landing/sign-in navigation; signed-out dashboard return navigation; real Convex rejection of anonymous private listing and public invocation of operator provisioning. The dashboard navigation test was observed failing before its redirect implementation. These tests do **not** prove social login, authenticated isolation, revocation, or private writes.
+The wrapper uses [the approved non-secret target identifiers](../../tests/clerk-development.json). It obtains development keys in memory from the authenticated Clerk CLI, or accepts keys supplied to its process. It verifies the Backend API instance ID/environment and matching public issuer before creating any test identity. Production keys and other instances are rejected. It does not inspect existing environment files or change the app link/configuration.
 
-## Remaining acceptance work
+Every run creates a temporary project and fresh accountless local Convex backend, requires a loopback URL, sets its Clerk issuer, synchronizes the real functions, and refuses to reuse a running Next.js server. It provisions independent A/B businesses through the operator interface and creates three uniquely named Clerk test identities. Browser sessions are independent. Keys and tokens are not persisted to test artifacts; traces are off and credential-bearing helper URLs are removed from output. The wrapper deletes its own Clerk users and local Convex state on completion/interruption. If user deletion fails, it reports the exact non-secret user ID for operator cleanup.
 
-- Record the chosen identity provider and enabled social connections before provider-specific implementation.
-- Add its Next.js session integration and Convex token verification, with centralized owner-host restrictions, sign-out, safe return paths, session expiry/failure and the provider's account recovery path.
-- Connect `components/workspace.tsx` to the authenticated dashboard routes. It already includes business selection, no-membership and denied-access states, saved business name editing, and retry/session guidance.
-- Obtain an approved dedicated nonproduction identity application and controlled A/B/outsider identities. Configure matching local Convex auth settings. Do not create service accounts or use production users.
-- Prove A/B dashboard access, denial of cross-business direct reads/writes, membership revocation, logout and session expiry in isolated black-box tests. A provider test-session helper does not prove Google OAuth; separately exercise actual selected social sign-in and its return navigation.
-- Deployment, real platform domains/DNS, public hostname resolution and publication remain #6/#7. No hosting destination is selected here.
+Coverage includes:
 
-Official references checked on 2026-12-23: [Next.js installation](https://nextjs.org/docs/app/getting-started/installation), [Convex local development](https://docs.convex.dev/cli/local-deployments), and the installed Next.js/Convex documentation shipped with the pinned lockfile versions. Provider research lives in the parent investigation; no vendor is selected by this checkpoint.
+- The actual rendered Google/email sign-in form and an email-code UI flow using Clerk's reserved `+clerk_test` addresses and development verification code.
+- Saved/reloaded owner changes, independent A/B dashboards, forbidden cross-business URL access and direct Convex reads/writes in both directions.
+- Anonymous/outsider denial, no self-provisioning, active membership revocation and later direct read/write rejection.
+- Rejected storefront hosts/forwarded-host spoofing, safe return navigation, browser sign-out, a failed external token request, provider-ended session recovery, and real expiry of a provider-issued Convex token.
+
+The tests use real Clerk and Convex services. Most owner tests use Clerk's documented test-session helper, which skips first-factor verification. The separate email-code UI test exercises that first-factor path with Clerk's test mode; it does not prove delivery to a real inbox. The outage test aborts only an external token request to prove denial and reconnection, without substituting a successful token. No production user, mock database or application auth bypass is involved.
+
+The sign-in form, host restriction, authenticated workspace, and reconnection journeys were each observed failing before their implementation. Authorization checks from the prior checkpoint are exercised through the live authenticated application/API boundary, rather than tests of internal helpers or database tables.
+
+## Remaining manual acceptance
+
+Use a controlled nonproduction Google identity in a normal browser. Open `/dashboard/BUSINESS-ID` while signed out, choose Google, finish Google's consent/sign-in, and confirm return to that authorized business. If this identity has not yet been provisioned, sign in once, verify its Clerk user ID with the operator, provision it, and repeat the signed-out journey. Confirm sign-out and a later protected visit. A Google button, enabled setting, or helper-created session cannot establish successful Google OAuth completion.
+
+For a delivery smoke test, use an inbox the tester controls without the `+clerk_test` suffix, request an email code, and verify the delivered code returns to the same authorized workspace. Do not share real codes with an agent. Google account recovery requires the account holder's interaction. The long-lived seven-day session limit is configured; automated expiry coverage uses an actual short-lived provider-issued token plus a provider-ended browser session, rather than waiting seven days.
+
+Deployment, production auth credentials/callbacks, actual platform domains/DNS, hostname registry/publication and hosted acceptance remain #6/#7. No production resources were created and no DNS was changed.
+
+## References
+
+Checked on 2026-12-25: [Clerk Next.js quickstart](https://clerk.com/docs/nextjs/getting-started/quickstart), [Clerk sign-in options](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options), [Convex and Clerk](https://docs.convex.dev/auth/clerk), [Clerk Playwright helpers](https://clerk.com/docs/guides/development/testing/playwright/test-helpers), [Clerk test email codes](https://clerk.com/docs/guides/development/testing/test-emails-and-phones), and [Google account recovery](https://support.google.com/accounts/answer/7682439). Implementation also follows the installed Next.js and Convex guides shipped with the lockfile versions.

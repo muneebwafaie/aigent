@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, type ReactNode, useState, type FormEvent } from 'react';
+import { Component, type ReactNode, useState, useEffect, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
@@ -9,8 +9,14 @@ import type { Id } from '@/convex/_generated/dataModel';
 // The provider adapter supplies verified sessions. Permission decisions stay in Convex.
 export function OwnerWorkspace({ businessId }: { businessId?: string }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
-  if (isLoading) return <p role="status">Connecting to your workspace…</p>;
-  if (!isAuthenticated) return <section className="card"><h2>Sign in again to continue</h2><p>Your session is unavailable or has expired. Your saved business data is safe.</p><Link className="button" href={`/sign-in?returnTo=${encodeURIComponent(businessId ? `/dashboard/${businessId}` : '/dashboard')}`}>Sign in again</Link></section>;
+  const [connectionDelayed, setConnectionDelayed] = useState(false);
+  useEffect(() => {
+    if (!isLoading) { setConnectionDelayed(false); return; }
+    const timer = setTimeout(() => setConnectionDelayed(true), 10000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
+  if (isLoading && !connectionDelayed) return <p role="status">Connecting to your workspace…</p>;
+  if (isLoading || !isAuthenticated) return <section className="card"><h2>Sign in again to continue</h2><p>We could not verify your workspace session. Check your connection or sign in again. Your saved business data is safe.</p><Link className="button" href={`/sign-in?reauth=1&returnTo=${encodeURIComponent(businessId ? `/dashboard/${businessId}` : '/dashboard')}`}>Sign in again</Link></section>;
   return <WorkspaceErrorBoundary key={businessId ?? 'list'}>{businessId ? <Business businessId={businessId as Id<'businesses'>} /> : <BusinessList />}</WorkspaceErrorBoundary>;
 }
 
