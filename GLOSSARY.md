@@ -1,0 +1,94 @@
+# Retail and service platform
+
+A platform for retailers and service businesses. Clothing shops and salons are the reference businesses. The pilot covers Basic, with both higher tiers due before full public launch.
+
+## Language
+
+**Retailer**:
+The business using the platform to sell merchandise and manage inventory.
+
+**Shopper**:
+The person buying merchandise from a retailer. Shoppers do not create accounts on the platform.
+_Avoid_: Customer when it is unclear whether this means the retailer or the shopper.
+
+**Customer record**:
+One business's history of a person's orders, appointments, inquiries and recorded spending. It gives the owner a view across channels without requiring the person to create an account.
+
+**Basic tier**:
+The entry-level subscription for one self-service website on a platform subdomain and one physical location. It includes a selection of templates, WhatsApp ordering, online inventory, forms and appointments without online prepayment.
+
+**Assisted onboarding**:
+Initial setup help included in higher paid tiers. Platform support prepares drafts for the owner to review and approve before publication.
+
+**Free trial**:
+The 14-day Professional offer planned for public launch. A business can publish and accept real transactions without providing subscription payment details, with a reduced notification allowance and no assisted onboarding.
+
+**In-store sale**:
+A sale made at a retailer's physical shop.
+_Avoid_: Offline sale, which can be confused with operation without internet.
+
+**Transaction source**:
+Where a sale or appointment originated, such as the website, a walk-in, a phone call or a WhatsApp conversation. Payment at pickup leaves the original source unchanged.
+
+**Payment method**:
+How the customer paid, such as cash, UPI or card. The same payment method can occur across multiple transaction sources.
+
+**Offline operation**:
+Use of the software without an internet connection. This is a future requirement, outside the first release.
+
+**Online assortment**:
+The merchandise a retailer chooses to offer through the website. Onboarding should make entering this entire selection easy, rather than optimize only for publishing one product.
+
+**Online stock allocation**:
+The quantity of merchandise a retailer sets aside for online sales. Basic-tier retailers are responsible for maintaining these quantities separately from stock available for in-store sales.
+
+**Unified inventory**:
+One stock count per variant shared by the shop and the website. A recorded sale in either channel reduces what remains available to both.
+
+**Stock movement**:
+A change in a variant's stock quantity and the reason for it, such as a sale, restock, return, damage or correction.
+
+**Order request**:
+A shopper's selected products, sizes, and quantities saved before a WhatsApp handoff. A request does not reserve stock until the retailer accepts it in the dashboard, subject to an availability check; payment arranged through WhatsApp is recorded separately.
+
+**Product**:
+A merchandise listing that groups its purchasable variants, such as a linen shirt sold in several sizes and colors.
+
+**Variant**:
+A purchasable combination of product options, such as medium and blue. Each variant has its own stock quantity; it can use the shared product price or an overridden price.
+
+**Template**:
+A starting website design that differs in layout and styling while sharing underlying product capabilities with other templates. Businesses can add, remove, and reorder predefined sections and change content, colors, and fonts; the initial direction is roughly 8 to 10 templates.
+
+**Standard delivery fee**:
+A delivery charge set by the retailer for its delivery coverage. Delivery outside that coverage requires approval and agreement on any revised fee before payment.
+
+**Order**:
+The shared record of merchandise requested or purchased, shopper details, delivery arrangements, and total. WhatsApp communication and gateway payment relate to this record; order status and payment status are separate.
+
+**Appointment**:
+A reservation of staff time or slot capacity for one visitor receiving one listed service of a business-controlled duration. Free bookings confirm immediately without phone verification; paid bookings confirm after successful payment against a temporary hold. Salons are the reference customer, not a restriction on this model.
+
+**Staff-based scheduling**:
+An appointment model in which availability is based on a particular eligible staff member's calendar. The visitor can choose a staff member or any available staff member.
+
+**Capacity-based scheduling**:
+An appointment model using one shared concurrent-capacity pool across services, without requiring staff records or visitor staff selection. Each appointment or active payment hold consumes one unit throughout the service and its after-buffer. Each business initially chooses either this model or staff-based scheduling.
+
+**Service duration**:
+The fixed length of a listed service, set by the business owner using a business-wide default or per-service override. This is the appointment length shown to the visitor.
+
+**After-appointment buffer**:
+Owner-configured protected time following a service, using a business-wide default or per-service override. It affects availability and capacity without extending the visitor-facing service duration.
+
+**Start-time spacing**:
+The business-configured interval between candidate appointment starts. It is independent of service duration; only starts satisfying availability and capacity rules can be booked.
+
+**Bookable staff member**:
+A person whose availability and eligible services can be used for appointment scheduling. Dashboard access is separate and is restricted to the owner on Basic.
+
+**Stock reservation**:
+A temporary hold on variant quantities when gateway payment begins. It prevents those units being committed elsewhere, becomes committed stock on successful payment, and releases on payment failure or expiry; carts alone do not create reservations.
+
+**Form submission**:
+Information a visitor sends through a business's configured form for review in the dashboard. It does not by itself create an order or reserve an appointment.
