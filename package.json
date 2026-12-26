@@ -8,7 +8,10 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:e2e": "node scripts/test-e2e.mjs",
-    "dev:backend": "convex dev"
+    "dev:backend": "convex dev",
+    "build:preview": "node scripts/build-preview.mjs",
+    "deploy:preview": "node scripts/deploy-preview.mjs",
+    "smoke:preview": "node scripts/smoke-preview.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",

@@ -1,0 +1,66 @@
+{
+  "purpose": "isolated-new-version-owner-review",
+  "status": "owner-smoke-passed",
+  "baseCommit": "90929efb3b6d7740ffac92ddeec715209e8fc82d",
+  "vercel": {
+    "scope": "muneeb-wafaies-projects",
+    "orgId": "team_BDwViNdBAXzGUUdQvZXmNdD8",
+    "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
+    "projectName": "aigent-next-preview",
+    "environment": "preview",
+    "ownerOrigin": "https://aigent-next-preview-mxgiovr91-muneeb-wafaies-projects.vercel.app",
+    "deploymentId": "dpl_6c5NFMyXPAq8fBMci95BasxAjSuK",
+    "failedBootstrapDeployment": "dpl_GMPSLWx2KwCSGKMe7WuYk3fheSnk",
+    "deploymentProtection": "disabled-on-new-preview-project-only",
+    "previousPreview": {
+      "ownerOrigin": "https://aigent-next-preview-7vyzphn14-muneeb-wafaies-projects.vercel.app",
+      "deploymentId": "dpl_2Fv1yemEiFd87AxMh3teC2XJtqyA",
+      "sourceCommit": "d8179a170e2ce17b6f7075366925ffb56f2488f4"
+    }
+  },
+  "convex": {
+    "team": "muneebwafaie0",
+    "project": "aigent-next-preview",
+    "reference": "muneebwafaie0:aigent-next-preview:dev/hosted-review",
+    "deployment": "strong-orca-807",
+    "type": "dev",
+    "url": "https://strong-orca-807.convex.cloud",
+    "siteUrl": "https://strong-orca-807.convex.site",
+    "hostnameSuffix": "preview-storefront.invalid"
+  },
+  "clerk": {
+    "applicationId": "app_3Ny3BHjub8KvDNsrp56sEJ1ifl5",
+    "instanceId": "ins_3Ny3BKlM66vGGBbdL6xerEK1Fp7",
+    "environment": "development",
+    "issuer": "https://regular-guppy-8581.clerk.accounts.dev",
+    "jwtAudience": "convex"
+  },
+  "tenantHttpsPublication": "unverified-no-controlled-wildcard-domain",
+  "productionActivation": "not-authorized",
+  "legacyChanges": "none",
+  "sourceCommit": "a93bb782e465a186d6848f829fc738521ff31e5a",
+  "deployedAt": "2026-12-26T20:40:01.857Z",
+  "sourceHasUncommittedChanges": false,
+  "smokeCheckedAt": "2026-12-26T20:41:34.487Z",
+  "smoke": {
+    "ownerLogin": "development-email-code-passed",
+    "authorizedWorkspace": "passed",
+    "persistedEdits": "passed",
+    "concurrentBusinessIsolation": "passed",
+    "publicationProjection": "passed",
+    "privateDrafts": "passed",
+    "logout": "passed",
+    "fixtureCleanup": "passed",
+    "tenantHttpsStorefront": "unverified",
+    "hostedGoogleAndInboxDelivery": "unverified"
+  },
+  "localRegression": {
+    "mode": "optimized-next-build-and-start",
+    "checksPassed": 53,
+    "durationMinutes": 11.3,
+    "testedHead": "c093b83d5050a5eb89e92ad1827305c761910d23",
+    "integrationTip": "1c296bee40e82ea61a5ce282498ce367f1ffc8d2",
+    "fixtureCleanup": "passed",
+    "checkedAt": "2026-12-26T20:59:43.518789+00:00"
+  }
+}
