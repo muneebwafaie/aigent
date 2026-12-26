@@ -19,6 +19,7 @@ let runner;
 let clerk;
 let cleanupPromise;
 let interrupted = false;
+const stopping = new WeakMap();
 
 function checkRunning() {
   if (interrupted) throw new Error('End-to-end run interrupted; cleaning up its development resources.');
@@ -28,10 +29,35 @@ function cleanup() {
   return cleanupPromise ??= cleanResources();
 }
 
+function stopChild(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  const pending = stopping.get(child);
+  if (pending) return pending;
+  const stopped = new Promise(resolve => {
+    let escalation, deadline;
+    function finish() {
+      clearTimeout(escalation); clearTimeout(deadline);
+      child.off('exit', finish);
+      resolve();
+    }
+    // Subscribe before signaling. A signaled exit leaves exitCode null and sets signalCode.
+    child.once('exit', finish);
+    escalation = setTimeout(() => child.kill('SIGKILL'), 5000);
+    deadline = setTimeout(() => {
+      console.error(`Test subprocess ${child.pid} did not stop within six seconds; continuing resource cleanup.`);
+      process.exitCode = 1;
+      child.unref();
+      child.stdout?.destroy(); child.stderr?.destroy();
+      finish();
+    }, 6000);
+    if (!child.kill('SIGTERM')) finish();
+  });
+  stopping.set(child, stopped);
+  return stopped;
+}
+
 async function cleanResources() {
-  runner?.kill('SIGTERM');
-  backend?.kill('SIGTERM');
-  if (backend && backend.exitCode === null) await new Promise(resolve => backend.once('exit', resolve));
+  await Promise.all([stopChild(runner), stopChild(backend)]);
   if (clerk) {
     for (const id of createdUsers) {
       try { await clerk.users.deleteUser(id); }
@@ -43,7 +69,7 @@ async function cleanResources() {
 
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
   interrupted = true;
-  runner?.kill('SIGTERM'); backend?.kill('SIGTERM');
+  void stopChild(runner); void stopChild(backend);
 });
 
 function forwardSafeLogs(stream, destination) {
@@ -65,7 +91,7 @@ function forwardSafeLogs(stream, destination) {
 
 function ready() {
   checkRunning();
-  if (backend.exitCode !== null) return Promise.reject(new Error('Local Convex exited before synchronization.'));
+  if (backend.exitCode !== null || backend.signalCode !== null) return Promise.reject(new Error('Local Convex exited before synchronization.'));
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => finish(new Error('Local Convex startup timed out')), 180_000);
     function finish(error) {

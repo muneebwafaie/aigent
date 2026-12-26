@@ -73,7 +73,7 @@ test('support-prepared capability changes require private owner preview and appr
     await expect(website.getByText('Website published.', { exact: true })).toBeVisible();
     await expect(storefront.getByText('Online booking is not available yet. Please contact the business directly.', { exact: true })).toBeVisible();
     await expect(storefront.getByText('No inquiry forms are published yet. Please contact the business directly.', { exact: true })).toBeVisible();
-    expect(await publicSite()).toEqual({ businessId, hostname: 'capability-review.localhost', title: 'Asha contact website', description: 'Our Pune shop.', contact: 'Call the shop directly.', capabilities: { commerce: false, appointments: true, forms: true } });
+    expect(await publicSite()).toEqual({ businessId, hostname: 'capability-review.localhost', title: 'Asha contact website', description: 'Our Pune shop.', contact: 'Call the shop directly.', capabilities: { commerce: false, appointments: true, forms: true }, mediaBase: expect.any(String) });
     expect(await storefront.evaluate(() => performance.timeOrigin)).toBe(documentStarted);
 
     await prepareCapabilityDraft(businessId, { commerce: true, appointments: false, forms: false }, 'A second private proposal.');

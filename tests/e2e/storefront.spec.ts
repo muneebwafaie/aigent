@@ -182,7 +182,7 @@ test('alternating business hosts ignore spoofed context, keep drafts private and
     const publicClient = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
     const aId = a.businessId as Id<'businesses'>;
     const bId = b.businessId as Id<'businesses'>;
-    expect(await publicClient.query(api.sites.published, { businessId: aId, hostname: 'cache-a.localhost' })).toEqual({ businessId: aId, hostname: 'cache-a.localhost', title: 'Asha public collection', description: 'Cotton from Asha.', contact: 'Pune shop A', capabilities: { commerce: false, appointments: false, forms: false } });
+    expect(await publicClient.query(api.sites.published, { businessId: aId, hostname: 'cache-a.localhost' })).toEqual({ businessId: aId, hostname: 'cache-a.localhost', title: 'Asha public collection', description: 'Cotton from Asha.', contact: 'Pune shop A', capabilities: { commerce: false, appointments: false, forms: false }, design: expect.any(Object), mediaBase: expect.any(String) });
     expect(await publicClient.query(api.sites.published, { businessId: bId, hostname: 'cache-a.localhost' })).toBeNull();
     expect(await publicClient.query(api.sites.published, { businessId: aId, hostname: 'cache-b.localhost' })).toBeNull();
     expect(await publicClient.query(api.sites.resolveHostname, { hostname: 'unregistered.localhost' })).toBeNull();
@@ -213,7 +213,7 @@ test('alternating business hosts ignore spoofed context, keep drafts private and
     await expect(storefrontB.getByRole('heading', { name: 'Bela public salon' })).toBeVisible();
     expect((await request.get('http://cache-a.localhost:3000')).status()).toBe(404);
     expect(await publicClient.query(api.sites.published, { businessId: aId, hostname: 'cache-a.localhost' })).toBeNull();
-    expect(await publicClient.query(api.sites.resolveHostname, { hostname: 'moved-a.localhost' })).toEqual({ businessId: aId, hostname: 'moved-a.localhost', title: 'Asha public collection', description: 'Cotton from Asha.', contact: 'Pune shop A', capabilities: { commerce: false, appointments: false, forms: false } });
+    expect(await publicClient.query(api.sites.resolveHostname, { hostname: 'moved-a.localhost' })).toEqual({ businessId: aId, hostname: 'moved-a.localhost', title: 'Asha public collection', description: 'Cotton from Asha.', contact: 'Pune shop A', capabilities: { commerce: false, appointments: false, forms: false }, design: expect.any(Object), mediaBase: expect.any(String) });
     for (const [hostname, title] of [['moved-a.localhost', 'Asha public collection'], ['cache-b.localhost', 'Bela public salon'], ['moved-a.localhost', 'Asha public collection']]) {
       await storefrontA.goto(`http://${hostname}:3000`);
       await expect(storefrontA.getByRole('heading', { name: title })).toBeVisible();
@@ -263,7 +263,7 @@ test('private website operations enforce active business ownership for direct ca
     await denied(outsider, aId);
     await expect(websiteA.getByLabel('Website title')).toHaveValue('Owner A private review');
     await expect(websiteB.getByLabel('Website title')).toHaveValue('Owner B private review');
-    expect(await anonymous.query(api.sites.published, { businessId: aId, hostname: 'private-check-a.localhost' })).toEqual({ businessId: aId, hostname: 'private-check-a.localhost', title: 'Owner A approved publication', description: 'This was explicitly published.', contact: '', capabilities: { commerce: false, appointments: false, forms: false } });
+    expect(await anonymous.query(api.sites.published, { businessId: aId, hostname: 'private-check-a.localhost' })).toEqual({ businessId: aId, hostname: 'private-check-a.localhost', title: 'Owner A approved publication', description: 'This was explicitly published.', contact: '', capabilities: { commerce: false, appointments: false, forms: false }, design: expect.any(Object), mediaBase: expect.any(String) });
     await page.goto(`/dashboard/${b.businessId}`);
     await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Website', exact: true })).toHaveCount(0);

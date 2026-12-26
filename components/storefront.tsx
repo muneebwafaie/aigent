@@ -5,6 +5,7 @@ import { ConvexProvider, ConvexReactClient, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
+import { WebsiteContent } from './website-content';
 import { CapabilityAvailability } from './capability-availability';
 import { StorefrontForms } from './storefront-forms';
 
@@ -33,5 +34,5 @@ function PublishedWebsite({ initialSite }: { initialSite: PublishedSite }) {
   const live = usePublishedWebsite();
   const site = live === undefined ? initialSite : live;
   if (!site) return <main className="hero"><h1>Website unavailable</h1><p>This website is no longer available at this address.</p></main>;
-  return <main className="storefront site-content"><div className="eyebrow">Welcome</div><h1>{site.title}</h1><p className="storefront-intro">{site.description}</p>{site.contact && <section className="storefront-contact" aria-label="Contact"><h2>Visit or get in touch</h2><p>{site.contact}</p></section>}<CapabilityAvailability capabilities={site.capabilities} forms={<StorefrontForms />} /></main>;
+  return <WebsiteContent as="main" content={site} image={(id, alt, className) => <img key={id} className={className} src={`${site.mediaBase}/media/published?businessId=${site.businessId}&mediaId=${id}&hostname=${site.hostname}`} alt={alt} loading="lazy" decoding="async" />}><CapabilityAvailability capabilities={site.capabilities} forms={<StorefrontForms />} /></WebsiteContent>;
 }
