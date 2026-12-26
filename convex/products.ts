@@ -5,6 +5,7 @@ import type { Id } from './_generated/dataModel';
 import { requireOwner } from './lib/access';
 import { variantInputValidator } from './lib/productContent';
 import { ownedMedia } from './lib/mediaAccess';
+import { balanceDetails, onlineBalance } from './lib/onlineStock';
 import { hasPublishedCommerce } from './lib/catalogAccess';
 
 async function ownedProduct(ctx: QueryCtx | MutationCtx, businessId: Id<'businesses'>, productId: Id<'products'>) {
@@ -119,7 +120,13 @@ export const published = query({
   handler: async (ctx, { businessId, hostname, paginationOpts }) => {
     if (!await hasPublishedCommerce(ctx, businessId, hostname)) return { page: [], isDone: true, continueCursor: '' };
     const result = await ctx.db.query('products').withIndex('by_business_published', q => q.eq('businessId', businessId).eq('isPublished', true)).order('desc').paginate(paginationOpts);
-    return { ...result, page: result.page.flatMap(product => product.published ? [{ productId: product._id, ...product.published }] : []) };
+    const page = await Promise.all(result.page.filter(product => !!product.published).map(async product => ({
+      productId: product._id, ...product.published!,
+      variants: await Promise.all(product.published!.variants.map(async variant => ({ ...variant,
+        availableQuantity: balanceDetails(await onlineBalance(ctx, { businessId, productId: product._id, variantId: variant.id })).availableQuantity,
+      }))),
+    })));
+    return { ...result, page };
   },
 });
 
