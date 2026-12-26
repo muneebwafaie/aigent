@@ -21,11 +21,15 @@ export default defineSchema({
     businessId: v.id('businesses'), productId: v.id('products'),
     size: v.string(), color: v.string(), priceOverridePaise: v.optional(v.number()),
   }).index('by_product', ['productId']),
-  appointmentSettings: defineTable({ businessId: v.id('businesses'), model: v.literal('capacity'), ...settingsFields }).index('by_business', ['businessId']),
+  appointmentSettings: defineTable({ businessId: v.id('businesses'), model: v.union(v.literal('capacity'), v.literal('staff')), ...settingsFields }).index('by_business', ['businessId']),
+  appointmentStaff: defineTable({ businessId: v.id('businesses'), name: v.string(), active: v.boolean(),
+    hours: v.array(v.object({ closed: v.boolean(), open: v.number(), close: v.number() })), serviceIds: v.array(v.id('appointmentServices')) })
+    .index('by_business', ['businessId']).index('by_active', ['businessId', 'active']),
   appointmentServices: defineTable({ businessId: v.id('businesses'), draft: serviceValidator, published: v.optional(serviceValidator), isPublished: v.boolean() })
     .index('by_business', ['businessId']).index('by_publication', ['businessId', 'isPublished']),
   appointments: defineTable({
-    businessId: v.id('businesses'), serviceId: v.id('appointmentServices'), source: v.literal('website'), status: v.literal('confirmed'),
+    businessId: v.id('businesses'), serviceId: v.id('appointmentServices'),
+    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.literal('website'), status: v.literal('confirmed'),
     businessName: v.string(), businessContact: v.string(), serviceName: v.string(), serviceDescription: v.string(),
     durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
     startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),

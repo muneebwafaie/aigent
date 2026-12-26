@@ -1,0 +1,29 @@
+# Staff scheduling (#21)
+
+Scheduling extends the existing service catalog, confirmation/private links and half-open service-plus-after-buffer intervals. A business uses a single model: shared capacity or eligible individual staff. The initial default remains capacity for existing businesses. Saving settings without a model preserves the existing choice.
+
+## Commitments and switching
+
+A switch to the other model is rejected while any confirmed appointment has a protected end after the server clock, including an appointment currently in progress or its after-buffer. Finish or explicitly cancel those commitments using the appointment-management workflow before switching. The switch and admission check run in serializable mutations, so a racing booking cannot create mixed commitments. Expired appointments remain in history with their original model/resource snapshots. Dense scans fail closed.
+
+Bookable staff are business records, not Clerk identities or owner memberships. The owner sets a public display name, weekly hours in the business time zone and eligible service IDs. The pilot allows up to 100 active staff and 100 eligible services per staff record; owner lists remain paginated. Removal is soft: the record stops accepting new appointments, while historical resource bindings and confirmed staff-name snapshots remain. Changes to a staff member's name, service eligibility or hours apply prospectively and never release their existing protected intervals.
+
+Business working hours still apply. Staff hours narrow them. Start spacing stays anchored to the business opening time; the full service plus buffer must fit both calendars. An omitted staff preference means any eligible free person; a supplied staff ID must be active, belong to the business and be eligible for this service. Capacity mode rejects staff preferences. Assignment and insertion use the same indexed commitment reads and serializable mutation, protecting one person's calendar under simultaneous selected/any-available requests.
+
+## Verification seam
+
+Use real owner setup, mobile storefront, saved private confirmations and the public operations used by those views against isolated Convex. Admission uses the temporary fixture's controlled clock; no production clock override exists. Concurrency is exercised with separate anonymous clients. Private bearer values are never written into snapshots/traces/failure messages.
+
+## Integration coverage
+
+The final verification record and remaining cross-ticket coverage are recorded below once the concurrent scheduling modules are integrated.
+
+Cross-ticket scenarios to verify once those interfaces are present:
+
+- **#22 availability/manual:** a phone booking for A blocks A through its buffer while B remains free; a walk-in may omit contact; website contact stays required. Race a selected-person manual booking against any-available website booking for the last eligible person. Weekly breaks and UTC time off block both selected/any admission throughout the protected interval, including starts before a break whose buffer crosses it; exact end adjacency stays available. Foreign staff/service/business references are rejected by manual entry independently of owner membership.
+- **#23 changes:** same-service rescheduling retains the original staff binding and commercial snapshots; another eligible person's free calendar cannot mask the original person's busy destination. A failed move keeps the original protected interval and private confirmation. Race two moves/initial bookings for the last interval, check only one succeeds, and ensure cancellation releases only that person's interval. Removed/ineligible staff cannot be silently replaced. Cutoff and owner exception paths still use the shared staff admission rules. Once all active commitments are explicitly cancelled, an explicit model switch may succeed without deleting historical bindings.
+- **#24 conflicts:** staff-hours reductions, eligibility removal and staff removal must surface affected preserved commitments without rewriting them. Two different staff may have simultaneous bookings even when the unused capacity setting is one; they are not a shared-pool conflict. Shorter new service/buffer settings cannot free an original person's protection. Acknowledging a conflict does not release time; explicit cancellation/rescheduling remains required. Cancelled bookings are excluded from active resource conflicts.
+
+## Verification record
+
+The focused development-mode run passed all five checks (four staff workflows plus Clerk setup) on 2026-12-27 against the real isolated Convex backend. The original red run stopped at the absent scheduling-model selector. The first green run also exercised the explicit label fix for the model/staff selects. It covers owner-created staff and weekly hours on reload, a phone-sized visitor choosing a person and saving/reloading a private confirmation, any-available last-person contention across overlapping starts, eligibility, independent calendars with capacity set to one, buffers/half-open adjacency, server notice and closing protection, renamed/removed staff and shorter future services retaining the original protected interval, both directions of blocked model switches, independent foreign references, revoked owners, and an authenticated outsider whose email was added only as a staff display name remaining unable to use the dashboard. Root and Convex TypeScript checks passed. The wrapper cleaned its test identities, backend and web server; only PID/process-group metadata was used to inspect cleanup.
