@@ -1,0 +1,6 @@
+product_key,variant_key,name,description,size,color,shared_price,price_override,online_total,intent,product_id,variant_id
+linen-shirt,001,"Linen, summer",Soft linen with coconut buttons,M,Blue,1299.50,,5,,,
+linen-shirt,002,"Linen, summer",Soft linen with coconut buttons,L,Blue,1299.50,1399.50,3,,,
+silk-scarf,003,Silk scarf,Handwoven silk,One,Red,799,,2,,,
+cotton-kurta,004,Cotton kurta,Breathable cotton,M,White,1499,,4,,,
+cotton-kurta,005,Cotton kurta,Breathable cotton,L,White,1499,,bad-count,,,
