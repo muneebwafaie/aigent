@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as customers from "../customers.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_hostname from "../lib/hostname.js";
 import type * as operators from "../operators.js";
@@ -21,6 +22,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  customers: typeof customers;
   "lib/access": typeof lib_access;
   "lib/hostname": typeof lib_hostname;
   operators: typeof operators;
