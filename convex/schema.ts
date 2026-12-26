@@ -6,11 +6,14 @@ import { productDraftValidator, publishedProductValidator } from './lib/productC
 import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSchema';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
+import { orders, orderSettings } from './lib/orderSchema';
+
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
 import { blockFields } from './lib/appointmentBlocks';
 
 export default defineSchema({
   onlineStockBalances, onlineStockMovements,
+  orders, orderSettings,
   inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,

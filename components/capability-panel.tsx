@@ -8,16 +8,18 @@ import type { FunctionReturnType } from 'convex/server';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import type { Capabilities } from '@/convex/lib/capabilities';
+import { OrderOwnerPanel } from './order-owner';
 import { AppointmentOwnerPanel } from './appointment-owner';
 import { CapabilityAvailability } from './capability-availability';
 
 const choices = [
-  { key: 'commerce', label: 'Merchandise sales', help: 'Prepare product drafts, group photos, and publish size and color variants. Online stock allocation and ordering come separately.' },
+  { key: 'commerce', label: 'Merchandise sales', help: 'Prepare products, maintain online stock and receive saved pickup requests before a shopper opens WhatsApp.' },
   { key: 'appointments', label: 'Appointments', help: 'Configure services and one shared concurrent-capacity pool. Publish services and review confirmed bookings below.' },
   { key: 'forms', label: 'Inquiry forms', help: 'Configure text, choice and date fields, publish them with your website, and privately review visitor inquiries.' },
 ] as const;
 
 export function CapabilityPanel({ businessId }: { businessId: Id<'businesses'> }) {
+  const orderSettings = useQuery(api.orders.getSettings, { businessId });
   const appointmentSettings = useQuery(api.appointments.getSettings, { businessId });
   const setup = useQuery(api.capabilities.get, { businessId });
   const save = useMutation(api.capabilities.save);
@@ -88,7 +90,8 @@ export function CapabilityPanel({ businessId }: { businessId: Id<'businesses'> }
     {currentPreview && <section className="card" aria-label="Private capability preview"><h3>Private capability preview</h3><p>Saved choices for your next publication:</p><ul>{choices.map(choice => <li key={choice.key}>{choice.label} · {currentPreview.capabilities[choice.key] ? 'selected' : 'not selected'}</li>)}</ul>{currentPreview.note && <p>{currentPreview.note}</p>}<CapabilityAvailability capabilities={currentPreview.capabilities} /></section>}
     <nav className="actions" aria-label="Capability setup">{enabled.map(choice => <a key={choice.key} href={`#setup-${choice.key}`}>{choice.label}</a>)}</nav>
     {!enabled.length && <p>No capabilities selected. Your contact website and customer directory are still available.</p>}
+    {!setup.draft.commerce && orderSettings?.hasRequests && <OrderOwnerPanel businessId={businessId} recordsOnly />}
     {!setup.draft.appointments && appointmentSettings?.hasBookings && <AppointmentOwnerPanel businessId={businessId} recordsOnly />}
-    {enabled.map(choice => <section id={`setup-${choice.key}`} key={choice.key}><h3>{choice.label} setup</h3><p>{choice.help}</p>{choice.key === 'appointments' ? <AppointmentOwnerPanel businessId={businessId} /> : choice.key === 'commerce' ? <p><Link href={`/dashboard/${businessId}/products`}>Manage products</Link></p> : choice.key === 'forms' ? <p><a href={`/dashboard/${businessId}/forms`}>Configure forms and review submissions</a></p> : <p>No operational records are available for this capability yet.</p>}</section>)}
+    {enabled.map(choice => <section id={`setup-${choice.key}`} key={choice.key}><h3>{choice.label} setup</h3><p>{choice.help}</p>{choice.key === 'appointments' ? <AppointmentOwnerPanel businessId={businessId} /> : choice.key === 'commerce' ? <><p><Link href={`/dashboard/${businessId}/products`}>Manage products</Link></p><OrderOwnerPanel businessId={businessId} /></> : choice.key === 'forms' ? <p><a href={`/dashboard/${businessId}/forms`}>Configure forms and review submissions</a></p> : <p>No operational records are available for this capability yet.</p>}</section>)}
   </section>;
 }

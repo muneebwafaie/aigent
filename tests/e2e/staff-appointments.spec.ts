@@ -1,3 +1,4 @@
+import { count, text, value, visible, privateHref } from './private-assertions';
 import { test, expect, type Page } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { signIn, directClient, provisionCapabilityBusiness, ownerAccess } from './support';
@@ -14,7 +15,7 @@ async function prepare(page: Page, hostname: string, role: 'a' | 'b' = 'a') {
   const identity = await provisionCapabilityBusiness(await signIn(page, role)); fixtures.push(identity);
   const businessId = identity.businessId as Id<'businesses'>;
   await page.goto(`/dashboard/${businessId}`);
-  await expect(page.getByRole('heading', { name: 'Capability review fixture', exact: true })).toBeVisible();
+  await visible(page.getByRole('heading', { name: 'Capability review fixture', exact: true }));
   const client = await directClient(page);
   await client.mutation(api.capabilities.save, { businessId, capabilities: { commerce: false, appointments: true, forms: false } });
   const preview = await client.mutation(api.capabilities.preview, { businessId });
@@ -33,44 +34,44 @@ test('owner selects staff scheduling and eligible weekly hours; a mobile visitor
   await settings.getByLabel('Start-time spacing (minutes)').fill('10');
   await settings.getByLabel('Default after-buffer (minutes)').fill('10');
   await settings.getByRole('button', { name: 'Save appointment settings', exact: true }).click();
-  await expect(settings.getByText('Appointment settings saved.', { exact: true })).toBeVisible();
+  await visible(settings.getByText('Appointment settings saved.', { exact: true }));
   const service = page.getByRole('region', { name: 'New service', exact: true });
   await service.getByLabel('Service name').fill('Staff haircut');
   await service.getByRole('button', { name: 'Save service draft', exact: true }).click();
   const saved = page.getByRole('region', { name: 'Service: Staff haircut', exact: true });
   await saved.getByRole('button', { name: 'Publish service', exact: true }).click();
-  await expect(saved.getByText('Published', { exact: true })).toBeVisible();
+  await visible(saved.getByText('Published', { exact: true }));
   const staff = page.getByRole('region', { name: 'New bookable staff', exact: true });
   await staff.getByLabel('Staff name', { exact: true }).fill('Asha');
   await staff.getByRole('checkbox', { name: 'Staff haircut', exact: true }).check();
   await staff.getByLabel('Monday opening', { exact: true }).fill('10:00');
   await staff.getByLabel('Monday closing', { exact: true }).fill('12:00');
   await staff.getByRole('button', { name: 'Save bookable staff', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Staff: Asha', exact: true })).toBeVisible();
+  await visible(page.getByRole('region', { name: 'Staff: Asha', exact: true }));
   await page.reload();
-  await expect(settings.getByLabel('Scheduling model', { exact: true })).toHaveValue('staff');
+  await value(settings.getByLabel('Scheduling model', { exact: true }), 'staff');
   const visitors = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'UTC' });
   try {
     const visitor = await visitors.newPage(); await visitor.clock.setFixedTime(now);
     await visitor.goto('http://staff-first.localhost:3000');
     await visitor.getByRole('button', { name: 'Choose Staff haircut', exact: true }).click();
     await visitor.getByLabel('Appointment date').fill('2030-01-07');
-    await expect(visitor.getByLabel('Choose staff', { exact: true })).toHaveValue('');
+    await value(visitor.getByLabel('Choose staff', { exact: true }), '');
     await visitor.getByLabel('Choose staff', { exact: true }).selectOption({ label: 'Asha' });
-    await expect(visitor.getByRole('button', { name: '11:20', exact: true })).toBeVisible();
-    await expect(visitor.getByRole('button', { name: '11:30', exact: true })).toHaveCount(0);
+    await visible(visitor.getByRole('button', { name: '11:20', exact: true }));
+    await count(visitor.getByRole('button', { name: '11:30', exact: true }), 0);
     await visitor.getByRole('button', { name: '10:00', exact: true }).click();
     await visitor.getByLabel('Your name').fill('Mobile staff visitor'); await visitor.getByLabel('Phone number').fill('9876543210');
     await visitor.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-    await expect(visitor.getByRole('heading', { name: 'Appointment confirmed', exact: true })).toBeVisible();
-    await expect(visitor.getByText('Asha', { exact: true })).toBeVisible();
-    const href = await visitor.getByRole('link', { name: 'Save your private appointment link' }).getAttribute('href');
+    await visible(visitor.getByRole('heading', { name: 'Appointment confirmed', exact: true }));
+    await visible(visitor.getByText('Asha', { exact: true }));
+    const href = await privateHref(visitor.getByRole('link', { name: 'Save your private appointment link' }));
     try { await visitor.goto(new URL(href!, visitor.url()).href); await visitor.reload(); }
     catch { throw new Error('Private staff confirmation navigation failed.'); }
-    await expect(visitor.getByText('Asha', { exact: true })).toBeVisible();
+    await visible(visitor.getByText('Asha', { exact: true }));
     expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.reload();
-    await expect(page.getByRole('article', { name: 'Appointment for Mobile staff visitor', exact: true }).getByText('Asha', { exact: true })).toBeVisible();
+    await visible(page.getByRole('article', { name: 'Appointment for Mobile staff visitor', exact: true }).getByText('Asha', { exact: true }));
   } finally { await visitors.close(); }
 });
 
@@ -111,26 +112,26 @@ test('any available atomically assigns the last eligible free person across over
   const availability = { ...context, serviceId: short, date: '2030-01-07', currentMinute: now.getTime() };
   expect(await visitor.query(api.appointments.availability, { ...availability, staffId: b })).not.toContain(winner.startsAt + 30 * 60_000);
   expect(await visitor.query(api.appointments.availability, { ...availability, staffId: b })).toContain(winner.protectedEndsAt);
-  await expect(book(visitor, short, new Date(winner.startsAt + 30 * 60_000 + 330 * 60_000).toISOString().slice(11, 16), 'Inside Bela buffer', b)).rejects.toThrow(/no longer available/);
+  await expect(book(visitor, short, new Date(winner.startsAt + 30 * 60_000 + 330 * 60_000).toISOString().slice(11, 16), 'Inside Bela buffer', b).then(() => true)).rejects.toThrow(/no longer available/);
   // A different eligible calendar is available independently, despite shared capacity=1.
   await book(visitor, short, '12:00', 'Specific Asha', a);
   await book(another, short, '12:00', 'Any chooses Bela');
-  await expect(book(visitor, short, '12:10', 'No eligible calendar')).rejects.toThrow(/no longer available/);
+  await expect(book(visitor, short, '12:10', 'No eligible calendar').then(() => true)).rejects.toThrow(/no longer available/);
   await book(visitor, short, '12:40', 'Half-open adjacency', a);
-  await expect(book(visitor, short, '09:50', 'Authoritative notice', b)).rejects.toThrow(/hours, notice or horizon/);
-  await expect(book(visitor, short, '16:30', 'Closing protects buffer', b)).rejects.toThrow(/hours, notice or horizon/);
+  await expect(book(visitor, short, '09:50', 'Authoritative notice', b).then(() => true)).rejects.toThrow(/hours, notice or horizon/);
+  await expect(book(visitor, short, '16:30', 'Closing protects buffer', b).then(() => true)).rejects.toThrow(/hours, notice or horizon/);
   const visitors = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const storefront = await visitors.newPage(); await storefront.clock.setFixedTime(now);
     await storefront.goto('http://staff-contention.localhost:3000');
     await storefront.getByRole('button', { name: 'Choose Short staff service', exact: true }).click();
     await storefront.getByLabel('Appointment date').fill('2030-01-07');
-    await expect(storefront.getByLabel('Choose staff').getByRole('option')).toHaveText(['Any available person', 'Asha', 'Bela']);
+    await text(storefront.getByLabel('Choose staff').getByRole('option'), ['Any available person', 'Asha', 'Bela']);
     await storefront.getByRole('button', { name: '14:00', exact: true }).click();
     await storefront.getByLabel('Your name').fill('Any mobile visitor'); await storefront.getByLabel('Phone number').fill('9876543210');
     await storefront.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-    await expect(storefront.getByRole('heading', { name: 'Appointment confirmed', exact: true })).toBeVisible();
-    await expect(storefront.getByText('Asha', { exact: true })).toBeVisible();
+    await visible(storefront.getByRole('heading', { name: 'Appointment confirmed', exact: true }));
+    await visible(storefront.getByText('Asha', { exact: true }));
   } finally { await visitors.close(); }
 });
 
@@ -143,7 +144,7 @@ test('staff edits and removal preserve confirmed resource snapshots, protected i
   const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
   const context = { businessId: owner.businessId, hostname: owner.hostname };
   const input = { ...context, serviceId, startsAt: instant('10:00'), visitorName: 'Preserved visitor', phone: '9876543210' };
-  await expect(visitor.action(api.appointmentLinks.book, { ...input, staffId })).rejects.toThrow(/capacity scheduling/);
+  await expect(visitor.action(api.appointmentLinks.book, { ...input, staffId }).then(() => true)).rejects.toThrow(/capacity scheduling/);
   await configure(owner);
   const access = await visitor.action(api.appointmentLinks.book, { ...input, staffId });
   const privateArgs = { businessId: owner.businessId, ...access };
@@ -159,28 +160,28 @@ test('staff edits and removal preserve confirmed resource snapshots, protected i
   await owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId, publish: true });
   expect(await visitor.query(api.appointments.availability, availability)).not.toContain(instant('10:30'));
   expect(await visitor.query(api.appointments.availability, availability)).toContain(instant('10:40'));
-  await expect(visitor.action(api.appointmentLinks.book, { ...input, startsAt: instant('10:30'), staffId })).rejects.toThrow(/no longer available/);
+  await expect(visitor.action(api.appointmentLinks.book, { ...input, startsAt: instant('10:30'), staffId }).then(() => true)).rejects.toThrow(/no longer available/);
   const futureAccess = await visitor.action(api.appointmentLinks.book, { ...input, visitorName: 'Future staff visitor', startsAt: instant('10:40'), staffId });
   expect(await visitor.query(api.appointments.privateView, { businessId: owner.businessId, ...futureAccess })).toMatchObject({ staffId, staffName: 'Renamed Asha', serviceName: 'Future haircut', durationMinutes: 10, pricePaise: 90000 });
   await owner.client.mutation(api.appointmentStaff.remove, { businessId: owner.businessId, staffId });
   expect(await visitor.query(api.appointments.availability, availability)).toEqual([]);
-  await expect(visitor.action(api.appointmentLinks.book, { ...input, startsAt: instant('12:00'), staffId })).rejects.toThrow(/hours, notice or horizon/);
-  await expect(configure(owner, { model: 'capacity' })).rejects.toThrow(/Scheduling model cannot change/);
+  await expect(visitor.action(api.appointmentLinks.book, { ...input, startsAt: instant('12:00'), staffId }).then(() => true)).rejects.toThrow(/hours, notice or horizon/);
+  await expect(configure(owner, { model: 'capacity' }).then(() => true)).rejects.toThrow(/Scheduling model cannot change/);
   expect(await visitor.query(api.appointments.privateView, privateArgs)).toMatchObject({ status: 'confirmed', staffId, staffName: 'Original Asha' });
   await page.reload();
   const settings = page.getByRole('region', { name: 'Appointment settings', exact: true });
   await settings.getByLabel('Scheduling model').selectOption('capacity');
   await settings.getByRole('button', { name: 'Save appointment settings', exact: true }).click();
-  await expect(settings.getByText(/Scheduling model cannot change while confirmed appointments/)).toBeVisible();
+  await visible(settings.getByText(/Scheduling model cannot change while confirmed appointments/));
   const records = page.getByRole('article', { name: 'Appointment for Preserved visitor', exact: true });
-  await expect(records.getByText('Original Asha', { exact: true })).toBeVisible();
-  await expect(records.getByText(/After-buffer: 10 minutes/)).toBeVisible();
+  await visible(records.getByText('Original Asha', { exact: true }));
+  await visible(records.getByText(/After-buffer: 10 minutes/));
   const visitors = await browser.newContext();
   try {
     const privatePage = await visitors.newPage();
     try { await privatePage.goto(`http://localhost:3000/appointment#${new URLSearchParams(privateArgs)}`); }
     catch { throw new Error('Private preserved staff confirmation navigation failed.'); }
-    await expect(privatePage.getByText('Original Asha', { exact: true })).toBeVisible();
+    await visible(privatePage.getByText('Original Asha', { exact: true }));
   } finally { await visitors.close(); }
   // The reverse direction also cannot free capacity commitments.
   const capacityIdentity = await provisionCapabilityBusiness(owner.identity); fixtures.push(capacityIdentity);
@@ -193,7 +194,7 @@ test('staff edits and removal preserve confirmed resource snapshots, protected i
   await capacityOwner.client.mutation(api.sites.publish, { businessId: capacityOwner.businessId });
   await configure(capacityOwner, { model: 'capacity' }); const capacityService = await serviceFor(capacityOwner, 'Capacity commitment');
   const capacityAccess = await visitor.action(api.appointmentLinks.book, { ...input, businessId: capacityOwner.businessId, hostname: capacityOwner.hostname, serviceId: capacityService });
-  await expect(configure(capacityOwner)).rejects.toThrow(/Scheduling model cannot change/);
+  await expect(configure(capacityOwner).then(() => true)).rejects.toThrow(/Scheduling model cannot change/);
   expect(await visitor.query(api.appointments.privateView, { businessId: capacityOwner.businessId, ...capacityAccess })).toMatchObject({ schedulingModel: 'capacity', status: 'confirmed' });
 });
 
@@ -208,23 +209,23 @@ test('staff operations authorize the active owner and independently reject forei
     const outsiderPage = await outsiderContext.newPage(); const outsiderIdentity = await signIn(outsiderPage, 'outsider'); const outsider = await directClient(outsiderPage);
     const namedStaff = await staffFor(a, outsiderIdentity.email, [serviceA]);
     await outsiderPage.goto(`/dashboard/${a.businessId}`);
-    await expect(outsiderPage.getByRole('heading', { name: 'Workspace unavailable', exact: true })).toBeVisible();
+    await visible(outsiderPage.getByRole('heading', { name: 'Workspace unavailable', exact: true }));
     const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
     const aContext = { businessId: a.businessId, hostname: a.hostname };
     const input = { ...aContext, serviceId: serviceA, startsAt: instant('10:00'), visitorName: 'Scoped staff visitor', phone: '9876543210' };
     const staffInput = { name: 'Forbidden edit', active: true, serviceIds: [serviceA], hours: hours() };
     async function denied(client: ConvexHttpClient) {
-      await expect(client.query(api.appointmentStaff.ownerList, { businessId: a.businessId, paginationOpts })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointmentStaff.save, { businessId: a.businessId, ...staffInput })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointmentStaff.save, { businessId: a.businessId, staffId: aStaff, ...staffInput })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointmentStaff.remove, { businessId: a.businessId, staffId: aStaff })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.query(api.appointments.ownerList, { businessId: a.businessId, paginationOpts })).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.query(api.appointmentStaff.ownerList, { businessId: a.businessId, paginationOpts }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointmentStaff.save, { businessId: a.businessId, ...staffInput }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointmentStaff.save, { businessId: a.businessId, staffId: aStaff, ...staffInput }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointmentStaff.remove, { businessId: a.businessId, staffId: aStaff }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.query(api.appointments.ownerList, { businessId: a.businessId, paginationOpts }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
     }
     await denied(anonymous); await denied(outsider); await denied(b.client);
-    await expect(a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, staffId: bStaff, ...staffInput })).rejects.toThrow(/Staff unavailable in this business/);
-    await expect(a.client.mutation(api.appointmentStaff.remove, { businessId: a.businessId, staffId: bStaff })).rejects.toThrow(/Staff unavailable in this business/);
-    await expect(a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, staffId: aStaff, ...staffInput, serviceIds: [serviceB] })).rejects.toThrow(/Service unavailable in this business/);
-    await expect(a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, ...staffInput, serviceIds: [serviceB] })).rejects.toThrow(/Service unavailable in this business/);
+    await expect(a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, staffId: bStaff, ...staffInput }).then(() => true)).rejects.toThrow(/Staff unavailable in this business/);
+    await expect(a.client.mutation(api.appointmentStaff.remove, { businessId: a.businessId, staffId: bStaff }).then(() => true)).rejects.toThrow(/Staff unavailable in this business/);
+    await expect(a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, staffId: aStaff, ...staffInput, serviceIds: [serviceB] }).then(() => true)).rejects.toThrow(/Service unavailable in this business/);
+    await expect(a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, ...staffInput, serviceIds: [serviceB] }).then(() => true)).rejects.toThrow(/Service unavailable in this business/);
     const draft = await a.client.mutation(api.appointments.saveService, { businessId: a.businessId, details: { name: 'Draft only', description: '', pricePaise: 0, durationMinutes: 30, afterBufferMinutes: 0 } });
     await staffFor(a, 'Draft specialist', [draft]);
     expect(await anonymous.query(api.appointments.staffOptions, { ...aContext, serviceId: draft })).toBeNull();
@@ -233,17 +234,17 @@ test('staff operations authorize the active owner and independently reject forei
     expect(await anonymous.query(api.appointments.staffOptions, { ...aContext, serviceId: serviceA })).toEqual({ model: 'staff', staff: [{ staffId: aStaff, name: 'A staff' }, { staffId: namedStaff, name: outsiderIdentity.email }] });
     const availability = { ...aContext, serviceId: serviceA, date: '2030-01-07', currentMinute: now.getTime() };
     expect(await anonymous.query(api.appointments.availability, { ...availability, staffId: bStaff })).toEqual([]);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: bStaff })).rejects.toThrow(/Staff unavailable in this business/);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: aStaff, serviceId: serviceB })).rejects.toThrow(/not available for online booking/);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: aStaff, hostname: b.hostname })).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: bStaff }).then(() => true)).rejects.toThrow(/Staff unavailable in this business/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: aStaff, serviceId: serviceB }).then(() => true)).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: aStaff, hostname: b.hostname }).then(() => true)).rejects.toThrow(/not available for online booking/);
     const ineligible = await staffFor(a, 'Ineligible for A', []);
     expect(await anonymous.query(api.appointments.availability, { ...availability, staffId: ineligible })).toEqual([]);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: ineligible })).rejects.toThrow(/hours, notice or horizon/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...input, staffId: ineligible }).then(() => true)).rejects.toThrow(/hours, notice or horizon/);
     const access = await anonymous.action(api.appointmentLinks.book, { ...input, staffId: aStaff });
     const bAccess = await anonymous.action(api.appointmentLinks.book, { ...input, businessId: b.businessId, hostname: b.hostname, serviceId: serviceB, staffId: bStaff });
     expect(await anonymous.query(api.appointments.privateView, { ...access, businessId: b.businessId })).toBeNull();
     expect(await anonymous.query(api.appointments.privateView, { ...access, businessId: a.businessId, appointmentId: bAccess.appointmentId })).toBeNull();
-    await expect(a.client.mutation(api.appointments.revokeLink, { businessId: a.businessId, appointmentId: bAccess.appointmentId })).rejects.toThrow(/Appointment unavailable in this business/);
+    await expect(a.client.mutation(api.appointments.revokeLink, { businessId: a.businessId, appointmentId: bAccess.appointmentId }).then(() => true)).rejects.toThrow(/Appointment unavailable in this business/);
     await ownerAccess(a.identity, false); await denied(a.client);
     expect(await anonymous.query(api.appointments.privateView, { businessId: a.businessId, ...access })).toMatchObject({ staffId: aStaff, staffName: 'A staff', status: 'confirmed' });
   } finally { await bContext.close(); await outsiderContext.close(); }

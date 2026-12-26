@@ -1,0 +1,25 @@
+{
+  "source": "Observed automated application exercise; not a human owner or field pilot study",
+  "recordedDate": "2026-12-27 (Asia/Kolkata)",
+  "command": "flock /tmp/aigent-local-e2e.lock npm run test:e2e -- assortment.spec.ts products.spec.ts",
+  "fixture": "tests/fixtures/informal-assortment.json",
+  "base": "92dacbe0f845af8063bd85787da39242c7a63430",
+  "products": 4,
+  "namedBinaryPhotoUploads": 8,
+  "variants": 5,
+  "publishedProducts": 3,
+  "incompletePrivateProducts": 1,
+  "instrumentedOwnerControlOperations": 56,
+  "scriptedWindowMilliseconds": 10111,
+  "window": "Begins before photo selection, ends after anonymous phone storefront checks and owner reload/reopen. Includes automation/network/assertion waits. Excludes sign-in and capability/website fixture setup; is not owner active time.",
+  "corrections": [
+    "Moved a deliberately misfiled kurta back photo from the saved linen shirt draft into the saved kurta draft",
+    "Applied corrected care wording to two selected products without changing prices, photos, variants or the unselected stole exception"
+  ],
+  "individualExceptions": [
+    "L shirt variant price override: INR 1499.75",
+    "Stole care description: Hand wash separately. Soft cotton stole.",
+    "Stole shared price: INR 699.50"
+  ],
+  "limits": "Synthetic notes and small PNG fixture bytes. No real garment album, owner timing, assistance observation, completed transaction, repeat-use measurement or subscription response is claimed. No onboarding time or volume target is asserted."
+}

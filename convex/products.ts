@@ -90,24 +90,28 @@ export const review = mutation({
   },
 });
 
+async function publishSavedProduct(ctx: MutationCtx, businessId: Id<'businesses'>, productId: Id<'products'>, revision: number) {
+  const product = await ownedProduct(ctx, businessId, productId);
+  if (product.revision !== revision || product.reviewedRevision !== revision) throw new ConvexError('Review the current saved product before publishing.');
+  const draft = await draftDetails(ctx, businessId, productId);
+  const problems = publicationProblems(draft);
+  if (problems.length) throw new ConvexError(problems.join(' '));
+  await Promise.all(draft.photoIds.map(id => ownedMedia(ctx, businessId, id)));
+  const oldPhotos = await ctx.db.query('productPhotoReferences').withIndex('by_product', q => q.eq('productId', productId)).take(12);
+  for (const reference of oldPhotos) await ctx.db.delete('productPhotoReferences', reference._id);
+  for (const mediaId of draft.photoIds) await ctx.db.insert('productPhotoReferences', { businessId, productId, mediaId });
+  // Explicit immutable commercial snapshot. Later drafts never rewrite the live listing.
+  await ctx.db.patch('products', productId, { isPublished: true, publishedRevision: revision, published: {
+    name: draft.name, description: draft.description, photoIds: draft.photoIds, pricePaise: draft.pricePaise!,
+    variants: draft.variants.map(variant => ({ id: variant.id, size: variant.size, color: variant.color, pricePaise: variant.priceOverridePaise ?? draft.pricePaise! })),
+  } });
+}
+
 export const publish = mutation({
   args: { businessId: v.id('businesses'), productId: v.id('products'), revision: v.number() },
   handler: async (ctx, { businessId, productId, revision }) => {
     await requireOwner(ctx, businessId);
-    const product = await ownedProduct(ctx, businessId, productId);
-    if (product.revision !== revision || product.reviewedRevision !== revision) throw new ConvexError('Review the current saved product before publishing.');
-    const draft = await draftDetails(ctx, businessId, productId);
-    const problems = publicationProblems(draft);
-    if (problems.length) throw new ConvexError(problems.join(' '));
-    await Promise.all(draft.photoIds.map(id => ownedMedia(ctx, businessId, id)));
-    const oldPhotos = await ctx.db.query('productPhotoReferences').withIndex('by_product', q => q.eq('productId', productId)).take(12);
-    for (const reference of oldPhotos) await ctx.db.delete('productPhotoReferences', reference._id);
-    for (const mediaId of draft.photoIds) await ctx.db.insert('productPhotoReferences', { businessId, productId, mediaId });
-    // Explicit immutable commercial snapshot. Later drafts never rewrite the live listing.
-    await ctx.db.patch('products', productId, { isPublished: true, publishedRevision: revision, published: {
-      name: draft.name, description: draft.description, photoIds: draft.photoIds, pricePaise: draft.pricePaise!,
-      variants: draft.variants.map(variant => ({ id: variant.id, size: variant.size, color: variant.color, pricePaise: variant.priceOverridePaise ?? draft.pricePaise! })),
-    } });
+    await publishSavedProduct(ctx, businessId, productId, revision);
   },
 });
 
@@ -123,5 +127,106 @@ export const published = query({
       }))),
     })));
     return { ...result, page };
+  },
+});
+
+const productRevision = v.object({ productId: v.id('products'), revision: v.number() });
+type ProductRevision = { productId: Id<'products'>; revision: number };
+
+async function checkedAssortment(ctx: MutationCtx, businessId: Id<'businesses'>, products: ProductRevision[]) {
+  if (!products.length || products.length > 20 || new Set(products.map(p => p.productId)).size !== products.length) throw new ConvexError('Select between 1 and 20 distinct product drafts.');
+  return Promise.all(products.map(async reference => {
+    const product = await ownedProduct(ctx, businessId, reference.productId);
+    if (product.revision !== reference.revision) throw new ConvexError('This product changed in another session. Clear the selection or reload before retrying.');
+    const details = await draftDetails(ctx, businessId, reference.productId);
+    await Promise.all(details.photoIds.map(id => ownedMedia(ctx, businessId, id)));
+    return { product, details };
+  }));
+}
+
+export const createPhotoDrafts = mutation({
+  args: { businessId: v.id('businesses'), groups: v.array(v.object({ name: v.string(), photoIds: v.array(v.id('media')) })) },
+  handler: async (ctx, { businessId, groups }) => {
+    await requireOwner(ctx, businessId);
+    if (!groups.length || groups.length > 20 || groups.reduce((n, g) => n + g.photoIds.length, 0) > 60) throw new ConvexError('Save between 1 and 20 groups, with up to 60 photos per batch.');
+    for (const group of groups) {
+      if (!group.name.trim() || group.name.trim().length > 120) throw new ConvexError('Give each photo group a product name up to 120 characters.');
+      if (!group.photoIds.length || group.photoIds.length > 12 || new Set(group.photoIds).size !== group.photoIds.length) throw new ConvexError('Use between 1 and 12 distinct photos per product group.');
+      await Promise.all(group.photoIds.map(id => ownedMedia(ctx, businessId, id)));
+    }
+    const created: ProductRevision[] = [];
+    for (const group of groups) {
+      const productId = await ctx.db.insert('products', { businessId, draft: { name: group.name.trim(), description: '', photoIds: group.photoIds, variantIds: [] }, revision: 1, isPublished: false, updatedAt: Date.now() });
+      created.push({ productId, revision: 1 });
+    }
+    return created;
+  },
+});
+
+export const applySharedDetails = mutation({
+  args: { businessId: v.id('businesses'), products: v.array(productRevision), description: v.optional(v.string()), pricePaise: v.optional(v.union(v.number(), v.null())) },
+  handler: async (ctx, { businessId, products, description, pricePaise }) => {
+    await requireOwner(ctx, businessId);
+    if (description === undefined && pricePaise === undefined) throw new ConvexError('Choose at least one shared field to apply.');
+    if (description !== undefined && description.trim().length > 4000) throw new ConvexError('Use a description up to 4,000 characters.');
+    if (pricePaise !== undefined && pricePaise !== null && (!Number.isSafeInteger(pricePaise) || pricePaise <= 0 || pricePaise > 100_000_000)) throw new ConvexError('Use positive INR prices with at most two decimals (maximum ₹10,00,000).');
+    const drafts = await checkedAssortment(ctx, businessId, products);
+    for (const { product } of drafts) await ctx.db.patch('products', product._id, {
+      // Only explicitly selected fields change. Stable variant IDs, overrides, photos,
+      // other draft fields and the complete published snapshot are retained.
+      draft: { ...product.draft, ...(description !== undefined ? { description: description.trim() } : {}), ...(pricePaise !== undefined ? { pricePaise: pricePaise ?? undefined } : {}) },
+      revision: product.revision + 1, reviewedRevision: undefined, updatedAt: Date.now(),
+    });
+    return drafts.map(({ product }) => ({ productId: product._id, revision: product.revision + 1 }));
+  },
+});
+
+export const regroupPhotos = mutation({
+  args: { businessId: v.id('businesses'), source: productRevision, target: v.optional(productRevision), newName: v.optional(v.string()), photoIds: v.array(v.id('media')) },
+  handler: async (ctx, { businessId, source, target, newName, photoIds }) => {
+    await requireOwner(ctx, businessId);
+    if (target?.productId === source.productId) throw new ConvexError('Choose a different product group.');
+    if (!photoIds.length || photoIds.length > 12 || new Set(photoIds).size !== photoIds.length) throw new ConvexError('Choose between 1 and 12 distinct photos to move.');
+    if (target ? newName !== undefined : !newName?.trim() || newName.trim().length > 120) throw new ConvexError('Choose an existing destination or name a new product group (up to 120 characters).');
+    const drafts = await checkedAssortment(ctx, businessId, target ? [source, target] : [source]);
+    const from = drafts[0].product, to = drafts[1]?.product;
+    for (const id of photoIds) {
+      await ownedMedia(ctx, businessId, id);
+      if (!from.draft.photoIds.includes(id)) throw new ConvexError('Move only photos currently in the source product draft.');
+    }
+    const targetPhotos = [...new Set([...(to?.draft.photoIds ?? []), ...photoIds])];
+    if (targetPhotos.length > 12) throw new ConvexError('The destination can hold up to 12 distinct product photos.');
+    await ctx.db.patch('products', from._id, { draft: { ...from.draft, photoIds: from.draft.photoIds.filter(id => !photoIds.includes(id)) }, revision: from.revision + 1, reviewedRevision: undefined, updatedAt: Date.now() });
+    let targetId: Id<'products'>;
+    if (to) {
+      targetId = to._id;
+      await ctx.db.patch('products', to._id, { draft: { ...to.draft, photoIds: targetPhotos }, revision: to.revision + 1, reviewedRevision: undefined, updatedAt: Date.now() });
+    } else targetId = await ctx.db.insert('products', { businessId, draft: { name: newName!.trim(), description: '', photoIds: targetPhotos, variantIds: [] }, revision: 1, isPublished: false, updatedAt: Date.now() });
+    return { source: await draftDetails(ctx, businessId, from._id), target: await draftDetails(ctx, businessId, targetId) };
+  },
+});
+
+export const reviewMany = mutation({
+  args: { businessId: v.id('businesses'), products: v.array(productRevision) },
+  handler: async (ctx, { businessId, products }) => {
+    await requireOwner(ctx, businessId);
+    const drafts = await checkedAssortment(ctx, businessId, products);
+    for (const { product } of drafts) await ctx.db.patch('products', product._id, { reviewedRevision: product.revision });
+    return drafts.map(({ details }) => ({ ...details, problems: publicationProblems(details) }));
+  },
+});
+
+export const publishMany = mutation({
+  args: { businessId: v.id('businesses'), products: v.array(productRevision) },
+  handler: async (ctx, { businessId, products }) => {
+    await requireOwner(ctx, businessId);
+    const drafts = await checkedAssortment(ctx, businessId, products);
+    for (const { product } of drafts) if (product.reviewedRevision !== product.revision) throw new ConvexError('Review the current saved assortment before publishing.');
+    let published = 0;
+    for (const { product, details } of drafts) if (!publicationProblems(details).length) {
+      await publishSavedProduct(ctx, businessId, product._id, product.revision);
+      published++;
+    }
+    return { published, incomplete: drafts.length - published };
   },
 });

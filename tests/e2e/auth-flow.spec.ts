@@ -51,7 +51,7 @@ test('Convex rejects a provider-issued token after its real expiry', async ({ pa
   const { jwt } = await clerk.sessions.getToken(sessionId, 'convex', 3);
   const client = new ConvexHttpClient(process.env.CONVEX_E2E_URL);
   client.setAuth(jwt);
-  await expect(client.query(api.workspaces.list, {})).resolves.toEqual([expect.objectContaining({ name: 'Asha Clothing' })]);
+  await expect(client.query(api.workspaces.list, {})).resolves.toContainEqual(expect.objectContaining({ _id: owner.businessId, name: 'Asha Clothing' }));
   await expect(async () => {
     await expect(client.query(api.workspaces.list, {})).rejects.toThrow(/expired|Unauthenticated|Sign in again/i);
   }).toPass({ timeout: 15000, intervals: [1000] });

@@ -4,7 +4,9 @@ Owners prepare the online assortment at `/dashboard/<businessId>/products`, link
 
 Drafts may be incomplete. Publication requires a name, description, at least one photo, a positive shared price and at least one complete, unique size/color combination. Option pairs compare without case differences and with surrounding whitespace removed. The owner reviews a saved revision, then publishes that exact revision. Saving again invalidates the review. The backend rechecks completeness, ownership, product/variant relationships and photo ownership at the relevant boundaries. Disabled buttons are not the authorization mechanism.
 
-Product preparation creates no stock quantity or movement. Online stock allocation and its history belong to #13; listing or uploading photos does not make merchandise available to buy. The mobile storefront lets anonymous visitors browse descriptions/photos, choose a size/color combination and see its resolved INR price. [Online allocation](online-stock.md) now supplies explicit reactive available quantity per published variant, initially zero; product publication still creates no stock and offers no purchase action.
+Product preparation creates no stock quantity or movement. Online stock allocation and its history belong to #13; listing or uploading photos does not make merchandise available to buy. The mobile storefront lets anonymous visitors browse descriptions/photos, choose a size/color combination and see its resolved INR price. [Online allocation](online-stock.md) now supplies explicit reactive available quantity per published variant, initially zero; product publication still creates no stock. [Pickup requests](pickup-requests.md) add a mobile cart once the owner explicitly configures a WhatsApp destination and pickup instructions; cart/request creation reserves no stock.
+
+Batch photo grouping, regrouping between saved drafts, checked shared-field edits and assortment review/publication are described in [assortment preparation](assortment-preparation.md). They preserve the same product/variant identities, publication snapshots and media boundaries.
 
 ## Identity, drafts and publication
 

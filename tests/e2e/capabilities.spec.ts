@@ -11,6 +11,7 @@ test('an owner can skip setup, then independently choose and persist every capab
   await page.goto(`/dashboard/${owner.businessId}`);
   const setup = page.getByRole('region', { name: 'Business capabilities', exact: true });
   await setup.getByRole('button', { name: 'Skip setup for now' }).click();
+  await expect(setup.getByText('Setup skipped. You can choose capabilities whenever you are ready.', { exact: true })).toBeVisible();
   await page.reload();
   await expect(setup.getByText('Setup skipped. You can choose capabilities whenever you are ready.', { exact: true })).toBeVisible();
   const choices = ['Merchandise sales', 'Appointments', 'Inquiry forms'];
@@ -30,6 +31,7 @@ test('an owner can skip setup, then independently choose and persist every capab
   await expect(page.getByRole('link', { name: 'Customers', exact: true })).toBeVisible();
   await expect(page.getByLabel('Website title')).toBeVisible();
   await setup.getByRole('button', { name: 'Skip setup for now' }).click();
+  await expect(setup.getByText('Setup skipped. You can choose capabilities whenever you are ready.', { exact: true })).toBeVisible();
 });
 
 test('support-prepared capability changes require private owner preview and approval before publication', async ({ page, browser }) => {
