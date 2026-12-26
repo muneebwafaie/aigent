@@ -1,0 +1,106 @@
+import { query, mutation, env, type QueryCtx } from './_generated/server';
+import { ConvexError, v } from 'convex/values';
+import { requireOwner } from './lib/access';
+import { normalizeHostname } from './lib/hostname';
+
+const reservedLabels = new Set(['dashboard', 'login', 'sign-in', 'sign-up', 'auth', 'admin', 'app', 'www', 'api']);
+
+function platformSuffix() {
+  const suffix = normalizeHostname(env.PLATFORM_HOSTNAME_SUFFIX);
+  if (!suffix || env.PLATFORM_HOSTNAME_SUFFIX.includes(':')) throw new ConvexError('The platform hostname suffix is not configured correctly.');
+  return suffix;
+}
+
+function isReserved(hostname: string) {
+  const suffix = platformSuffix();
+  return hostname === suffix || hostname === normalizeHostname(env.OWNER_HOSTNAME) ||
+    Array.from(reservedLabels).some(label => hostname === `${label}.${suffix}`);
+}
+
+async function registeredSite(ctx: QueryCtx, hostname: string) {
+  if (isReserved(hostname)) return null;
+  const entry = await ctx.db.query('hostnames').withIndex('by_hostname', q => q.eq('hostname', hostname)).unique();
+  if (!entry) return null;
+  const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', entry.businessId)).unique();
+  if (!website?.published) return null;
+  // Explicit public projection: draft, owner membership and business metadata stay private.
+  return { businessId: entry.businessId, hostname, ...website.published };
+}
+
+export const getDraft = query({
+  args: { businessId: v.id('businesses') },
+  handler: async (ctx, { businessId }) => {
+    const business = await requireOwner(ctx, businessId);
+    const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
+    const address = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
+    return {
+      draft: website?.draft ?? { title: business.name, description: '', contact: '' },
+      saved: !!website, hostname: address?.hostname ?? null, suffix: platformSuffix(),
+      publishedAt: website?.publishedAt ?? null,
+    };
+  },
+});
+
+export const saveHostname = mutation({
+  args: { businessId: v.id('businesses'), hostname: v.string() },
+  handler: async (ctx, { businessId, hostname: input }) => {
+    await requireOwner(ctx, businessId);
+    const hostname = normalizeHostname(input);
+    if (!hostname) throw new ConvexError('Enter a valid website hostname, without a URL or path.');
+    if (isReserved(hostname)) throw new ConvexError('This hostname is reserved for the platform.');
+    const suffix = platformSuffix();
+    const label = hostname.endsWith(`.${suffix}`) ? hostname.slice(0, -(suffix.length + 1)) : '';
+    if (!label || label.includes('.')) throw new ConvexError(`Choose one platform subdomain, such as your-business.${suffix}.`);
+    // Both lookups and the write are one serializable mutation. Competing claims cannot win twice.
+    const taken = await ctx.db.query('hostnames').withIndex('by_hostname', q => q.eq('hostname', hostname)).unique();
+    if (taken && taken.businessId !== businessId) throw new ConvexError('This website address is already in use. Choose another.');
+    const current = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
+    if (current) await ctx.db.patch('hostnames', current._id, { hostname });
+    else await ctx.db.insert('hostnames', { hostname, businessId, kind: 'platform' });
+    return hostname;
+  },
+});
+
+export const publish = mutation({
+  args: { businessId: v.id('businesses') },
+  handler: async (ctx, { businessId }) => {
+    await requireOwner(ctx, businessId);
+    const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
+    const address = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
+    if (!website || !address) throw new ConvexError('Save a website address and draft before publishing.');
+    await ctx.db.patch('websites', website._id, { published: website.draft, publishedAt: Date.now() });
+  },
+});
+
+// The server render starts with a trusted ingress hostname; it never parses a slug into an ID.
+export const resolveHostname = query({
+  args: { hostname: v.string() },
+  handler: async (ctx, { hostname: input }) => {
+    const hostname = normalizeHostname(input);
+    return hostname ? registeredSite(ctx, hostname) : null;
+  },
+});
+
+// Direct reactive calls carry both parts of the bootstrapped context. Neither grants private access.
+export const published = query({
+  args: { businessId: v.id('businesses'), hostname: v.string() },
+  handler: async (ctx, { businessId, hostname: input }) => {
+    const hostname = normalizeHostname(input);
+    const site = hostname && await registeredSite(ctx, hostname);
+    return site && site.businessId === businessId ? site : null;
+  },
+});
+
+export const saveDraft = mutation({
+  args: { businessId: v.id('businesses'), title: v.string(), description: v.string(), contact: v.string() },
+  handler: async (ctx, { businessId, ...input }) => {
+    await requireOwner(ctx, businessId);
+    const draft = { title: input.title.trim(), description: input.description.trim(), contact: input.contact.trim() };
+    if (!draft.title || draft.title.length > 120 || draft.description.length > 2000 || draft.contact.length > 500) {
+      throw new ConvexError('Use a title of 1–120 characters, a description up to 2,000 characters and contact details up to 500 characters.');
+    }
+    const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
+    if (website) await ctx.db.patch('websites', website._id, { draft });
+    else await ctx.db.insert('websites', { businessId, draft });
+  },
+});

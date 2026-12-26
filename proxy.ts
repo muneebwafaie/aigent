@@ -14,6 +14,11 @@ const withClerk = clerkMiddleware(async (auth, request) => {
 }, () => ({ authorizedParties: [ownerOrigin().origin] }));
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (request.nextUrl.pathname === '/') {
+    const response = NextResponse.next();
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
   // Host is the ingress authority. Forwarded host and browser business headers grant no access.
   try {
     if (!isOwnerHost(request.headers.get('host'))) return new NextResponse('Not found', { status: 404 });
@@ -25,4 +30,4 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   return response;
 }
 
-export const config = { matcher: ['/dashboard/:path*', '/sign-in/:path*', '/sign-up/:path*', '/__clerk/:path*'] };
+export const config = { matcher: ['/', '/dashboard/:path*', '/sign-in/:path*', '/sign-up/:path*', '/__clerk/:path*'] };

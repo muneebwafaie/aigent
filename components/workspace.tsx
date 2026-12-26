@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
+import { WebsitePanel } from './website-panel';
 
 // The provider adapter supplies verified sessions. Permission decisions stay in Convex.
-export function OwnerWorkspace({ businessId }: { businessId?: string }) {
+export function OwnerWorkspace({ businessId, storefrontOrigin }: { businessId?: string; storefrontOrigin?: { protocol: string; port: string } }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const [connectionDelayed, setConnectionDelayed] = useState(false);
   useEffect(() => {
@@ -17,7 +18,7 @@ export function OwnerWorkspace({ businessId }: { businessId?: string }) {
   }, [isLoading]);
   if (isLoading && !connectionDelayed) return <p role="status">Connecting to your workspace…</p>;
   if (isLoading || !isAuthenticated) return <section className="card"><h2>Sign in again to continue</h2><p>We could not verify your workspace session. Check your connection or sign in again. Your saved business data is safe.</p><Link className="button" href={`/sign-in?reauth=1&returnTo=${encodeURIComponent(businessId ? `/dashboard/${businessId}` : '/dashboard')}`}>Sign in again</Link></section>;
-  return <WorkspaceErrorBoundary key={businessId ?? 'list'}>{businessId ? <Business businessId={businessId as Id<'businesses'>} /> : <BusinessList />}</WorkspaceErrorBoundary>;
+  return <WorkspaceErrorBoundary key={businessId ?? 'list'}>{businessId ? <Business businessId={businessId as Id<'businesses'>} storefrontOrigin={storefrontOrigin} /> : <BusinessList />}</WorkspaceErrorBoundary>;
 }
 
 function BusinessList() {
@@ -27,7 +28,7 @@ function BusinessList() {
   return <><h1>Your workspaces</h1><p>Choose a business to continue.</p><div className="grid">{businesses.map(b => <section className="card" key={b._id}><span className="status">Basic · {b.pilotStatus}</span><h2><Link href={`/dashboard/${b._id}`}>{b.name}</Link></h2><p>Owner workspace</p></section>)}</div></>;
 }
 
-function Business({ businessId }: { businessId: Id<'businesses'> }) {
+function Business({ businessId, storefrontOrigin }: { businessId: Id<'businesses'>; storefrontOrigin?: { protocol: string; port: string } }) {
   const business = useQuery(api.workspaces.get, { businessId });
   const rename = useMutation(api.workspaces.rename);
   const [message, setMessage] = useState('');
@@ -41,7 +42,7 @@ function Business({ businessId }: { businessId: Id<'businesses'> }) {
     catch { setMessage('Unable to save. Check your connection and owner access, then try again.'); }
     finally { setSaving(false); }
   }
-  return <><Link href="/dashboard">All workspaces</Link><div className="actions"><span className="status">Basic · {business.pilotStatus}</span></div><h1>{business.name}</h1><p>Your pilot workspace is ready. Website publication and operational capabilities will appear as they become available.</p>{business.pilotStatus === 'paused' && <p className="notice">Pilot participation is paused. Contact your pilot operator for next steps.</p>}<section className="card"><h2>Business details</h2><p>One physical location · {business.timeZone} · {business.currency}</p><form onSubmit={save}><label htmlFor="business-name">Business name</label><input key={business.name} id="business-name" name="name" defaultValue={business.name} required maxLength={120} /><div className="actions"><button disabled={saving}>{saving ? 'Saving…' : 'Save business name'}</button></div><p role="status">{message}</p></form></section></>;
+  return <><Link href="/dashboard">All workspaces</Link><div className="actions"><span className="status">Basic · {business.pilotStatus}</span></div><h1>{business.name}</h1><p>Manage your business and prepare your website for visitors.</p>{business.pilotStatus === 'paused' && <p className="notice">Pilot participation is paused. Contact your pilot operator for next steps.</p>}<section className="card"><h2>Business details</h2><p>One physical location · {business.timeZone} · {business.currency}</p><form onSubmit={save}><label htmlFor="business-name">Business name</label><input key={business.name} id="business-name" name="name" defaultValue={business.name} required maxLength={120} /><div className="actions"><button disabled={saving}>{saving ? 'Saving…' : 'Save business name'}</button></div><p role="status">{message}</p></form></section><WebsitePanel businessId={businessId} storefrontOrigin={storefrontOrigin} /></>;
 }
 
 class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

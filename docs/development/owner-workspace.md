@@ -32,10 +32,12 @@ Requires Node 22+ for the development/test wrapper and the dependencies in the l
    ```
 
    Keep `CLERK_SECRET_KEY` server-side and ignored. Do not rerun `clerk init` to create a replacement app, print keys into logs, or pull production keys for tests.
-3. Run `npm run dev:backend`. With no linked Convex project, the installed CLI creates an accountless local deployment and adds its URLs to `.env.local`. Leave it running. On first setup, its required issuer environment variable is missing; in a second terminal set it, then allow the watcher to finish:
+3. Run `npm run dev:backend`. With no linked Convex project, the installed CLI creates an accountless local deployment and adds its URLs to `.env.local`. Leave it running. On first setup, required issuer and hostname environment variables are missing; configure them in a second terminal, then allow the watcher to finish:
 
    ```sh
    npx convex env set CLERK_JWT_ISSUER_DOMAIN https://regular-guppy-8581.clerk.accounts.dev
+   npx convex env set PLATFORM_HOSTNAME_SUFFIX localhost
+   npx convex env set OWNER_HOSTNAME localhost
    ```
 
    `convex/convex.config.ts` declares the required variable; `convex/auth.config.ts` trusts that issuer and the `convex` audience. A missing issuer fails synchronization instead of accepting arbitrary tokens.
@@ -115,7 +117,7 @@ To reproduce, use a controlled nonproduction Google identity in a normal browser
 
 For a delivery smoke test, use an inbox the tester controls without the `+clerk_test` suffix, request an email code, and verify the delivered code returns to the same authorized workspace. Do not share real codes with an agent. Google account recovery requires the account holder's interaction. The long-lived seven-day session limit is configured; automated expiry coverage uses an actual short-lived provider-issued token plus a provider-ended browser session, rather than waiting seven days.
 
-Deployment, production auth credentials/callbacks, actual platform domains/DNS, hostname registry/publication and hosted acceptance remain #6/#7. No production resources were created and no DNS was changed.
+The local hostname registry and publication workflow are documented in [storefront publication](storefront-publication.md). Deployment, production auth credentials/callbacks, actual platform domains/DNS and hosted acceptance remain #7. No production resources were created and no DNS was changed.
 
 ## References
 
