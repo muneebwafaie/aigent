@@ -2,6 +2,8 @@ import { query, mutation, env, type QueryCtx } from './_generated/server';
 import { ConvexError, v } from 'convex/values';
 import { requireOwner } from './lib/access';
 import { normalizeHostname } from './lib/hostname';
+import { capabilitySetup, publishCapabilityDraft } from './lib/capabilitySetup';
+import { noCapabilities } from './lib/capabilities';
 
 const reservedLabels = new Set(['dashboard', 'login', 'sign-in', 'sign-up', 'auth', 'admin', 'app', 'www', 'api']);
 
@@ -24,7 +26,8 @@ async function registeredSite(ctx: QueryCtx, hostname: string) {
   const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', entry.businessId)).unique();
   if (!website?.published) return null;
   // Explicit public projection: draft, owner membership and business metadata stay private.
-  return { businessId: entry.businessId, hostname, ...website.published };
+  const setup = await capabilitySetup(ctx, entry.businessId);
+  return { businessId: entry.businessId, hostname, ...website.published, capabilities: setup?.published ?? noCapabilities };
 }
 
 export const getDraft = query({
@@ -68,6 +71,7 @@ export const publish = mutation({
     const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     const address = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     if (!website || !address) throw new ConvexError('Save a website address and draft before publishing.');
+    await publishCapabilityDraft(ctx, businessId);
     await ctx.db.patch('websites', website._id, { published: website.draft, publishedAt: Date.now() });
   },
 });

@@ -1,7 +1,15 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
+import { capabilitiesValidator } from './lib/capabilities';
 
 export default defineSchema({
+  capabilitySetups: defineTable({
+    businessId: v.id('businesses'), draft: capabilitiesValidator,
+    skipped: v.boolean(), revision: v.number(),
+    source: v.union(v.literal('owner'), v.literal('operator')), note: v.string(),
+    previewedRevision: v.optional(v.number()), approvedRevision: v.optional(v.number()),
+    published: v.optional(capabilitiesValidator),
+  }).index('by_business', ['businessId']),
   customers: defineTable({
     businessId: v.id('businesses'), name: v.string(), phone: v.string(),
     email: v.string(), notes: v.string(), updatedAt: v.number(), searchText: v.string(),
