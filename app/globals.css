@@ -73,3 +73,9 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .product-card select { max-width:100%; width:100%; padding:.8rem; font:inherit; background:white; color:inherit; border:1px solid var(--border); border-radius:6px; }
 
 .inquiry-visitor, .inquiry-confirmation { color:var(--ink); }
+.appointment-hours { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; align-items:center; border-bottom:1px solid var(--border); padding-bottom:1rem; }
+.appointment-hours input { min-width:0; }
+#appointment-management h4 { font-size:1.2rem; }
+#appointment-management h5 { font-size:1.1rem; margin:.5rem 0; }
+@media(max-width:600px) { .appointment-hours { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; } .appointment-hours .capability-choice { grid-column:1/-1; } }
+.appointment-booking .card, .appointment-confirmation { color:var(--ink); }
