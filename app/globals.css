@@ -73,3 +73,7 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .product-card select { max-width:100%; width:100%; padding:.8rem; font:inherit; background:white; color:inherit; border:1px solid var(--border); border-radius:6px; }
 
 .inquiry-visitor, .inquiry-confirmation { color:var(--ink); }
+
+.online-stock { min-width:0; overflow-wrap:anywhere; }
+.online-stock select { width:100%; }
+.online-stock ol { padding-left:1.4rem; }
