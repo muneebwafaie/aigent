@@ -31,7 +31,7 @@ function CustomerList({ businessId }: { businessId: Id<'businesses'> }) {
   return <>
     <h1>Customers</h1>
     <p>Keep customer details for this business. People sharing a phone number stay separate.</p>
-    <div className="actions"><Link className="button" href={`/dashboard/${businessId}/customers/new`}>Add customer</Link></div>
+    <div className="actions"><Link className="button" href={`/dashboard/${businessId}/customers/new`}>Add customer</Link><Link href={`/dashboard/${businessId}/customers/import`}>Import customers</Link></div>
     <label htmlFor="find-customers">Find customers</label><input id="find-customers" type="search" value={search} maxLength={160} onChange={event => setSearch(event.target.value)} aria-describedby="customer-search-help" />
     <p id="customer-search-help">Search by name, phone or email. Start with the beginning of a name or number.</p>
     {status === 'LoadingFirstPage' ? <p role="status">Loading customers…</p> : !results.length ? <p>{search.trim() ? 'No matching customers.' : 'No customers yet. Add an existing relationship to get started.'}</p> : <ul className="customer-list">{results.map(customer => <li className="card" key={customer._id}><h2><Link href={`/dashboard/${businessId}/customers/${customer._id}`}>{customer.name}</Link></h2><p>{customer.phone || 'No phone recorded'}{customer.email && <> · {customer.email}</>}</p></li>)}</ul>}

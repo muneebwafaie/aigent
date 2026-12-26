@@ -14,6 +14,18 @@ export default defineSchema({
     previewedRevision: v.optional(v.number()), approvedRevision: v.optional(v.number()),
     published: v.optional(capabilitiesValidator),
   }).index('by_business', ['businessId']),
+  customerImportKeys: defineTable({
+    businessId: v.id('businesses'), externalId: v.string(), customerId: v.id('customers'),
+  }).index('by_business_reference', ['businessId', 'externalId']),
+  customerImports: defineTable({
+    businessId: v.id('businesses'), csv: v.string(),
+    rows: v.array(v.object({
+      row: v.number(), externalId: v.string(), name: v.string(), phone: v.string(), email: v.string(), notes: v.string(),
+      kind: v.union(v.literal('addition'), v.literal('match'), v.literal('ambiguous'), v.literal('invalid')),
+      reason: v.string(), candidates: v.array(v.id('customers')), fixed: v.boolean(),
+    })),
+    revision: v.number(), result: v.optional(v.object({ added: v.number(), updated: v.number(), skipped: v.number() })),
+  }),
   customers: defineTable({
     businessId: v.id('businesses'), name: v.string(), phone: v.string(),
     email: v.string(), notes: v.string(), updatedAt: v.number(), searchText: v.string(),
@@ -22,7 +34,7 @@ export default defineSchema({
   businesses: defineTable({
     provisioningKey: v.string(), name: v.string(), tier: v.literal('basic'),
     pilotStatus: v.union(v.literal('active'), v.literal('paused')),
-    timeZone: v.string(), currency: v.literal('INR'),
+    timeZone: v.string(), currency: v.literal('INR'), customerRevision: v.optional(v.number()),
   }).index('by_provisioning_key', ['provisioningKey']),
   identities: defineTable({ issuer: v.string(), subject: v.string() })
     .index('by_provider', ['issuer', 'subject']),

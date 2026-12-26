@@ -1,0 +1,3 @@
+external_id,name,phone,email,notes,customer_id
+old-register:001,Meera Shah,+91 98765 43210,meera@example.com,"Prefers Friday, afternoon",
+old-register:002,Ravi Shah,+91 98765 43210,,,
