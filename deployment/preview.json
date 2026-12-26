@@ -1,0 +1,52 @@
+{
+  "purpose": "isolated-new-version-owner-review",
+  "status": "owner-smoke-passed",
+  "baseCommit": "90929efb3b6d7740ffac92ddeec715209e8fc82d",
+  "vercel": {
+    "scope": "muneeb-wafaies-projects",
+    "orgId": "team_BDwViNdBAXzGUUdQvZXmNdD8",
+    "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
+    "projectName": "aigent-next-preview",
+    "environment": "preview",
+    "ownerOrigin": "https://aigent-next-preview-145h84mdw-muneeb-wafaies-projects.vercel.app",
+    "deploymentId": "dpl_Fq5izBCndq5AQ1k5SHHYA2HGAjdh",
+    "failedBootstrapDeployment": "dpl_GMPSLWx2KwCSGKMe7WuYk3fheSnk",
+    "deploymentProtection": "disabled-on-new-preview-project-only"
+  },
+  "convex": {
+    "team": "muneebwafaie0",
+    "project": "aigent-next-preview",
+    "reference": "muneebwafaie0:aigent-next-preview:dev/hosted-review",
+    "deployment": "strong-orca-807",
+    "type": "dev",
+    "url": "https://strong-orca-807.convex.cloud",
+    "siteUrl": "https://strong-orca-807.convex.site",
+    "hostnameSuffix": "preview-storefront.invalid"
+  },
+  "clerk": {
+    "applicationId": "app_3Ny3BHjub8KvDNsrp56sEJ1ifl5",
+    "instanceId": "ins_3Ny3BKlM66vGGBbdL6xerEK1Fp7",
+    "environment": "development",
+    "issuer": "https://regular-guppy-8581.clerk.accounts.dev",
+    "jwtAudience": "convex"
+  },
+  "tenantHttpsPublication": "unverified-no-controlled-wildcard-domain",
+  "productionActivation": "not-authorized",
+  "legacyChanges": "none",
+  "sourceCommit": "4047a206784e2912acbbd3baa1a33bbb2a3e81e5",
+  "deployedAt": "2026-12-26T20:27:11.446Z",
+  "smokeCheckedAt": "2026-12-26T20:31:40.710Z",
+  "smoke": {
+    "ownerLogin": "development-email-code-passed",
+    "authorizedWorkspace": "passed",
+    "persistedEdits": "passed",
+    "concurrentBusinessIsolation": "passed",
+    "publicationProjection": "passed",
+    "privateDrafts": "passed",
+    "logout": "passed",
+    "fixtureCleanup": "passed",
+    "tenantHttpsStorefront": "unverified",
+    "hostedGoogleAndInboxDelivery": "unverified"
+  },
+  "sourceHasUncommittedChanges": true
+}
