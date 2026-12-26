@@ -20,4 +20,16 @@ Conditional logic, calculations, files, visitor registration, delivery integrati
 
 ## Verification
 
-Focused red/green and the final integrated evidence are recorded below when completed. All end-to-end commands use the shared lock; production-mode checks still use isolated local Convex and the approved Clerk development instance.
+Run focused workflows or the production-mode integrated wrapper with:
+
+```sh
+flock /tmp/aigent-local-e2e.lock npm run test:e2e -- forms.spec.ts
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e
+npm run typecheck
+```
+
+The six form journeys cover real owner configuration and edits, anonymous phone submission and confirmation, required-field focus and errors, authoritative hostile-input validation, draft/live isolation and stale revisions, preserved original questions/choices/dates, repeated and past informational dates, capability preview/approval/publication, concurrent A/B isolation, foreign form/response references, anonymous/unrelated/revoked owner denial, safe sign-in return and review of responses older than the first page. The phone journey also publishes a white-text website theme and verifies that form labels and confirmation remain legible on their cards. Each test uses its own business fixtures and revokes its temporary fixture memberships afterward; the shared wrapper removes all dedicated identities and the local backend.
+
+The missing owner form-creation action was observed failing before implementation. The initial create/publish/submit/reopen journey and the subsequent draft/edit/history journey passed independently. Hostile-input and concurrent-owner checks passed at the real public Convex interface. After merging website appearance/media and customer imports, the phone check exposed white form labels on a white card; a scoped form/confirmation text color fixed that observed failure. Sign-in return checks await completed navigation and provider sign-out before capturing or reusing their private destination. Focused checks then passed, including older-response pagination.
+
+The latest integrated result is recorded below. Production mode changes only the Next.js build/start mode; all backend data and Clerk identities remain isolated development resources.
