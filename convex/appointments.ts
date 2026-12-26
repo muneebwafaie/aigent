@@ -6,10 +6,11 @@ import { requireOwner } from './lib/access';
 import { capabilitySetup } from './lib/capabilitySetup';
 import { normalizeHostname } from './lib/hostname';
 import { appointmentNow } from './lib/appointmentClock';
+import { bookingPolicy } from './lib/appointmentPolicy';
 import { bookingArgs, candidates, day, defaultSettings, effectiveService, hasCapacity, localDate, minute, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings, withinNotice } from './lib/appointmentRules';
 
 const contextArgs = { businessId: v.id('businesses'), hostname: v.string() };
-async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
+export async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
   return await ctx.db.query('appointmentSettings').withIndex('by_business', q => q.eq('businessId', businessId)).unique() ?? defaultSettings();
 }
 async function publishedBusiness(ctx: QueryCtx, businessId: Id<'businesses'>, input: string) {
@@ -40,7 +41,7 @@ function visitorDetails(booking: Doc<'appointments'>) {
 }
 // Every confirmed interval is at most 24h. This indexed range includes previous-day buffers.
 // The sentinel rejects excessive density; it must never turn omitted commitments into free time.
-async function commitments(ctx: QueryCtx, businessId: Id<'businesses'>, start: number, end: number) {
+export async function commitments(ctx: QueryCtx, businessId: Id<'businesses'>, start: number, end: number) {
   const rows = await ctx.db.query('appointments').withIndex('by_business_start', q =>
     q.eq('businessId', businessId).gte('startsAt', start - day).lt('startsAt', end)).take(5001);
   if (rows[5000]) throw new ConvexError('Online availability needs owner assistance for this date. Please contact the business.');
@@ -152,7 +153,8 @@ export const reserve = internalMutation({
     return ctx.db.insert('appointments', { businessId, serviceId, source: 'website', status: 'confirmed',
       businessName: context.title, businessContact: context.contact, serviceName: details.name, serviceDescription: details.description,
       durationMinutes: details.durationMinutes, afterBufferMinutes: details.afterBufferMinutes, pricePaise: details.pricePaise, timeZone: context.business.timeZone,
-      visitorName, phone, startsAt, serviceEndsAt, protectedEndsAt, confirmedAt: now, tokenHash });
+      visitorName, phone, startsAt, serviceEndsAt, protectedEndsAt, confirmedAt: now, tokenHash,
+      bookingPolicy: bookingPolicy(settings, context.business.timeZone) });
   },
 });
 export const ownerList = query({

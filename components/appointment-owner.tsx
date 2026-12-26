@@ -7,6 +7,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id, Doc } from '@/convex/_generated/dataModel';
 import type { ServiceDetails } from '@/convex/lib/appointmentRules';
 import { appointmentLink, appointmentTime, AppointmentDetails } from './appointment-details';
+import { AppointmentConflictReview } from './appointment-conflicts';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function failure(error: unknown) { return error instanceof ConvexError && typeof error.data === 'string' ? error.data : 'Unable to save. Check your connection and owner access, then try again.'; }
@@ -38,7 +39,7 @@ function AppointmentSettings({ businessId }: { businessId: Id<'businesses'> }) {
   }
   return <section className="card" aria-label="Appointment settings"><h4>Shared capacity and working hours</h4>
     <p>One shared concurrent pool across all services. Each booking is for one visitor and one service, without staff selection.</p>
-    <p>Changes apply to new bookings immediately. Existing appointments keep their booked details and protected time. Review existing commitments before reducing capacity or hours.</p>
+    <p>Changes apply to new bookings immediately. Existing appointments keep their booked details and protected time. <a href="#appointment-records">Review configuration differences and resource conflicts in existing appointments.</a></p>
     <form key={JSON.stringify({ ...settings, hasBookings: undefined })} onSubmit={save}>
       <label>Business time zone<input name="timeZone" defaultValue={settings.timeZone} required maxLength={100} /></label>
       <div className="grid">{([
@@ -113,6 +114,7 @@ function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'
   }
   return <article className="card" aria-label={`Appointment for ${booking.visitorName}`}><AppointmentDetails appointment={booking} />
     <p>Source: website · Confirmed · After-buffer: {booking.afterBufferMinutes} minutes · Protected until {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
+    <AppointmentConflictReview businessId={businessId} appointmentId={booking.appointmentId} />
     <p>{booking.hasPrivateLink ? 'Private viewing link active.' : 'Private viewing link revoked.'}</p>
     <div className="actions"><button disabled={busy || !booking.hasPrivateLink} className="secondary" onClick={() => void manage(false)}>Revoke private link</button><button disabled={busy} onClick={() => void manage(true)}>Reissue private link</button></div>
     {link && <p><a href={link}>Replacement private appointment link</a></p>}<p role="status">{message}</p>

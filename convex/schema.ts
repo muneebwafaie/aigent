@@ -7,9 +7,11 @@ import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSche
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
+import { appointmentConflictReviews, bookingPolicyValidator } from './lib/appointmentConflictSchema';
 
 export default defineSchema({
   onlineStockBalances, onlineStockMovements,
+  appointmentConflictReviews,
   inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,
@@ -32,6 +34,7 @@ export default defineSchema({
     durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
     startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),
     visitorName: v.string(), phone: v.string(), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
+    bookingPolicy: v.optional(bookingPolicyValidator),
   }).index('by_business_start', ['businessId', 'startsAt']),
   media: defineTable({
     businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),

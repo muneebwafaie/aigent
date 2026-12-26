@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as appointmentConflicts from "../appointmentConflicts.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointments from "../appointments.js";
 import type * as capabilities from "../capabilities.js";
@@ -17,6 +18,8 @@ import type * as forms from "../forms.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_appointmentClock from "../lib/appointmentClock.js";
+import type * as lib_appointmentConflictSchema from "../lib/appointmentConflictSchema.js";
+import type * as lib_appointmentPolicy from "../lib/appointmentPolicy.js";
 import type * as lib_appointmentRules from "../lib/appointmentRules.js";
 import type * as lib_capabilities from "../lib/capabilities.js";
 import type * as lib_capabilitySetup from "../lib/capabilitySetup.js";
@@ -46,6 +49,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  appointmentConflicts: typeof appointmentConflicts;
   appointmentLinks: typeof appointmentLinks;
   appointments: typeof appointments;
   capabilities: typeof capabilities;
@@ -55,6 +59,8 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/access": typeof lib_access;
   "lib/appointmentClock": typeof lib_appointmentClock;
+  "lib/appointmentConflictSchema": typeof lib_appointmentConflictSchema;
+  "lib/appointmentPolicy": typeof lib_appointmentPolicy;
   "lib/appointmentRules": typeof lib_appointmentRules;
   "lib/capabilities": typeof lib_capabilities;
   "lib/capabilitySetup": typeof lib_capabilitySetup;
