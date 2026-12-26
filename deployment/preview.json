@@ -8,14 +8,14 @@
     "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
     "projectName": "aigent-next-preview",
     "environment": "preview",
-    "ownerOrigin": "https://aigent-next-preview-7vyzphn14-muneeb-wafaies-projects.vercel.app",
-    "deploymentId": "dpl_2Fv1yemEiFd87AxMh3teC2XJtqyA",
+    "ownerOrigin": "https://aigent-next-preview-mxgiovr91-muneeb-wafaies-projects.vercel.app",
+    "deploymentId": "dpl_6c5NFMyXPAq8fBMci95BasxAjSuK",
     "failedBootstrapDeployment": "dpl_GMPSLWx2KwCSGKMe7WuYk3fheSnk",
     "deploymentProtection": "disabled-on-new-preview-project-only",
     "previousPreview": {
-      "ownerOrigin": "https://aigent-next-preview-145h84mdw-muneeb-wafaies-projects.vercel.app",
-      "deploymentId": "dpl_Fq5izBCndq5AQ1k5SHHYA2HGAjdh",
-      "sourceCommit": "4047a206784e2912acbbd3baa1a33bbb2a3e81e5"
+      "ownerOrigin": "https://aigent-next-preview-7vyzphn14-muneeb-wafaies-projects.vercel.app",
+      "deploymentId": "dpl_2Fv1yemEiFd87AxMh3teC2XJtqyA",
+      "sourceCommit": "d8179a170e2ce17b6f7075366925ffb56f2488f4"
     }
   },
   "convex": {
@@ -38,10 +38,10 @@
   "tenantHttpsPublication": "unverified-no-controlled-wildcard-domain",
   "productionActivation": "not-authorized",
   "legacyChanges": "none",
-  "sourceCommit": "d8179a170e2ce17b6f7075366925ffb56f2488f4",
-  "deployedAt": "2026-12-26T20:32:57.756Z",
+  "sourceCommit": "a93bb782e465a186d6848f829fc738521ff31e5a",
+  "deployedAt": "2026-12-26T20:40:01.857Z",
   "sourceHasUncommittedChanges": false,
-  "smokeCheckedAt": "2026-12-26T20:35:42.753Z",
+  "smokeCheckedAt": "2026-12-26T20:41:34.487Z",
   "smoke": {
     "ownerLogin": "development-email-code-passed",
     "authorizedWorkspace": "passed",
