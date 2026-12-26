@@ -9,6 +9,7 @@
  */
 
 import type * as appointmentAvailability from "../appointmentAvailability.js";
+import type * as appointmentConflicts from "../appointmentConflicts.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointmentManual from "../appointmentManual.js";
 import type * as appointmentStaff from "../appointmentStaff.js";
@@ -23,6 +24,8 @@ import type * as lib_access from "../lib/access.js";
 import type * as lib_appointmentAdmission from "../lib/appointmentAdmission.js";
 import type * as lib_appointmentBlocks from "../lib/appointmentBlocks.js";
 import type * as lib_appointmentClock from "../lib/appointmentClock.js";
+import type * as lib_appointmentConflictSchema from "../lib/appointmentConflictSchema.js";
+import type * as lib_appointmentPolicy from "../lib/appointmentPolicy.js";
 import type * as lib_appointmentResources from "../lib/appointmentResources.js";
 import type * as lib_appointmentRules from "../lib/appointmentRules.js";
 import type * as lib_appointmentStaff from "../lib/appointmentStaff.js";
@@ -60,6 +63,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   appointmentAvailability: typeof appointmentAvailability;
+  appointmentConflicts: typeof appointmentConflicts;
   appointmentLinks: typeof appointmentLinks;
   appointmentManual: typeof appointmentManual;
   appointmentStaff: typeof appointmentStaff;
@@ -74,6 +78,8 @@ declare const fullApi: ApiFromModules<{
   "lib/appointmentAdmission": typeof lib_appointmentAdmission;
   "lib/appointmentBlocks": typeof lib_appointmentBlocks;
   "lib/appointmentClock": typeof lib_appointmentClock;
+  "lib/appointmentConflictSchema": typeof lib_appointmentConflictSchema;
+  "lib/appointmentPolicy": typeof lib_appointmentPolicy;
   "lib/appointmentResources": typeof lib_appointmentResources;
   "lib/appointmentRules": typeof lib_appointmentRules;
   "lib/appointmentStaff": typeof lib_appointmentStaff;
