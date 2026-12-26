@@ -1,6 +1,6 @@
 # Owner workspace (#5)
 
-Clerk now authenticates the owner routes and Convex independently verifies their identity and business membership. A provisioned owner can select a business, open its dashboard, save its business name, and reload the persisted result. Unrelated accounts get no workspace and cannot provision one. Issue #5 still needs a human Google OAuth smoke test before acceptance; the automated session helpers do not prove Google sign-in.
+Clerk now authenticates the owner routes and Convex independently verifies their identity and business membership. A provisioned owner can select a business, open its dashboard, save its business name, and reload the persisted result. Unrelated accounts get no workspace and cannot provision one. On 2026-12-26, the user confirmed all requested manual Google and real-inbox email sign-in checks worked. Combined with the 16 passing isolated application checks, this completes ticket #5. The automated session helpers alone do not prove Google sign-in.
 
 ## Approved development target and actual configuration
 
@@ -107,9 +107,11 @@ The tests use real Clerk and Convex services. Most owner tests use Clerk's docum
 
 The sign-in form, host restriction, authenticated workspace, and reconnection journeys were each observed failing before their implementation. Authorization checks from the prior checkpoint are exercised through the live authenticated application/API boundary, rather than tests of internal helpers or database tables.
 
-## Remaining manual acceptance
+## Manual verification and reproduction
 
-Use a controlled nonproduction Google identity in a normal browser. Open `/dashboard/BUSINESS-ID` while signed out, choose Google, finish Google's consent/sign-in, and confirm return to that authorized business. If this identity has not yet been provisioned, sign in once, verify its Clerk user ID with the operator, provision it, and repeat the signed-out journey. Confirm sign-out and a later protected visit. A Google button, enabled setting, or helper-created session cannot establish successful Google OAuth completion.
+Manual result recorded on 2026-12-26: the user confirmed Google sign-in, real-inbox email-code sign-in, dashboard return, the expected no-workspace state for an unprovisioned account, reload persistence, sign-out and protected-route redirects all worked. Authorized-business return navigation and isolation are covered by the automated tests; no separate human check against a provisioned business was claimed.
+
+To reproduce, use a controlled nonproduction Google identity in a normal browser. Open `/dashboard/BUSINESS-ID` while signed out, choose Google, finish Google's consent/sign-in, and confirm return to that authorized business. If this identity has not yet been provisioned, sign in once, verify its Clerk user ID with the operator, provision it, and repeat the signed-out journey. Confirm sign-out and a later protected visit. A Google button, enabled setting, or helper-created session cannot establish successful Google OAuth completion.
 
 For a delivery smoke test, use an inbox the tester controls without the `+clerk_test` suffix, request an email code, and verify the delivered code returns to the same authorized workspace. Do not share real codes with an agent. Google account recovery requires the account holder's interaction. The long-lived seven-day session limit is configured; automated expiry coverage uses an actual short-lived provider-issued token plus a provider-ended browser session, rather than waiting seven days.
 
