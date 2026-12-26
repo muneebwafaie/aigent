@@ -5,7 +5,7 @@ import type { Id } from './_generated/dataModel';
 import { requireOwner, requireIdentity } from './lib/access';
 import { appointmentNow } from './lib/appointmentClock';
 import { calendarMinutes, candidates, effectiveService, hasCapacity, localDate, minute, tokenDigest } from './lib/appointmentRules';
-import { settingsFor, commitments } from './appointments';
+import { settingsFor, commitments } from './lib/appointmentAdmission';
 import { bookingPolicy } from './lib/appointmentPolicy';
 import type { conflictIssueValidator } from './lib/appointmentConflictSchema';
 
@@ -25,7 +25,9 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
   const staff = person?.businessId === businessId ? person : null;
   const bookedModel = booking.schedulingModel ?? 'capacity';
   const issues: Infer<typeof conflictIssueValidator>[] = [];
-  const active = booking.status === 'confirmed' && booking.protectedEndsAt > now;
+  // The shared scan owns lifecycle protection (including future attendance buffers).
+  const committed = booking.protectedEndsAt > now ? await commitments(ctx, businessId, Math.max(booking.startsAt, now), booking.protectedEndsAt) : [];
+  const active = committed.some(row => row._id === booking._id);
   let overlaps: { id: Id<'appointments'>; startsAt: number; protectedEndsAt: number }[] = [];
   if (active) {
     if (!current) issues.push({ kind: 'service', severity: 'review', message: 'This service is no longer published. The booked service remains confirmed.' });
@@ -59,8 +61,7 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
         }
       }
     }
-    const rows = (await commitments(ctx, businessId, Math.max(booking.startsAt, now), booking.protectedEndsAt))
-      .filter(row => row.status === 'confirmed' && row._id !== booking._id &&
+    const rows = committed.filter(row => row._id !== booking._id &&
         (row.schedulingModel ?? 'capacity') === bookedModel && (bookedModel === 'capacity' || row.staffId === booking.staffId));
     overlaps = rows.map(row => ({ id: row._id, startsAt: row.startsAt, protectedEndsAt: row.protectedEndsAt }));
     if (bookedModel === (settings.model ?? 'capacity') && !hasCapacity(booking.startsAt, booking.protectedEndsAt, bookedModel === 'staff' ? 1 : settings.capacity, rows)) {

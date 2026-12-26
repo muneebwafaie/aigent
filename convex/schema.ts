@@ -5,13 +5,19 @@ import { capabilitiesValidator } from './lib/capabilities';
 import { productDraftValidator, publishedProductValidator } from './lib/productContent';
 import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSchema';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
+import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
+
+import { orders, orderSettings } from './lib/orderSchema';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
 import { appointmentConflictReviews, bookingPolicyValidator } from './lib/appointmentConflictSchema';
+import { blockFields } from './lib/appointmentBlocks';
 
 export default defineSchema({
+  assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
   appointmentConflictReviews,
+  orders, orderSettings,
   inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,
@@ -26,6 +32,7 @@ export default defineSchema({
     size: v.string(), color: v.string(), priceOverridePaise: v.optional(v.number()),
   }).index('by_product', ['productId']),
   appointmentSettings: defineTable({ businessId: v.id('businesses'), model: v.union(v.literal('capacity'), v.literal('staff')), ...settingsFields }).index('by_business', ['businessId']),
+  appointmentAvailability: defineTable(blockFields).index('by_business', ['businessId']),
   appointmentStaff: defineTable({ businessId: v.id('businesses'), name: v.string(), active: v.boolean(),
     hours: v.array(v.object({ closed: v.boolean(), open: v.number(), close: v.number() })), serviceIds: v.array(v.id('appointmentServices')) })
     .index('by_business', ['businessId']).index('by_active', ['businessId', 'active']),
@@ -33,11 +40,11 @@ export default defineSchema({
     .index('by_business', ['businessId']).index('by_publication', ['businessId', 'isPublished']),
   appointments: defineTable({
     businessId: v.id('businesses'), serviceId: v.id('appointmentServices'),
-    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.literal('website'), status: v.literal('confirmed'),
+    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.union(v.literal('website'), v.literal('phone'), v.literal('walk-in')), status: v.literal('confirmed'),
     businessName: v.string(), businessContact: v.string(), serviceName: v.string(), serviceDescription: v.string(),
     durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
     startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),
-    visitorName: v.string(), phone: v.string(), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
+    visitorName: v.optional(v.string()), phone: v.optional(v.string()), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
     bookingPolicy: v.optional(bookingPolicyValidator),
   }).index('by_business_start', ['businessId', 'startsAt']),
   media: defineTable({

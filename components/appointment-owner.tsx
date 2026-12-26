@@ -8,6 +8,8 @@ import type { Id, Doc } from '@/convex/_generated/dataModel';
 import type { ServiceDetails } from '@/convex/lib/appointmentRules';
 import { appointmentLink, appointmentTime, AppointmentDetails } from './appointment-details';
 import { AppointmentConflictReview } from './appointment-conflicts';
+import { AppointmentAvailability } from './appointment-availability';
+import { ManualAppointment } from './appointment-manual';
 
 import { AppointmentStaff } from './appointment-staff';
 
@@ -21,7 +23,7 @@ function minutes(value: FormDataEntryValue | null) {
   return minute < 60 ? hour * 60 + minute : NaN;
 }
 export function AppointmentOwnerPanel({ businessId, recordsOnly = false }: { businessId: Id<'businesses'>; recordsOnly?: boolean }) {
-  return <div id="appointment-management">{!recordsOnly && <><AppointmentSettings businessId={businessId} /><OwnerServices businessId={businessId} /><StaffSetup businessId={businessId} /></>}<OwnerAppointments businessId={businessId} /></div>;
+  return <div id="appointment-management">{!recordsOnly && <><AppointmentSettings businessId={businessId} /><AppointmentAvailability businessId={businessId} /><OwnerServices businessId={businessId} /><StaffSetup businessId={businessId} /><ManualAppointment businessId={businessId} /></>}<OwnerAppointments businessId={businessId} /></div>;
 }
 function StaffSetup({ businessId }: { businessId: Id<'businesses'> }) {
   const settings = useQuery(api.appointments.getSettings, { businessId });
@@ -120,10 +122,10 @@ function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'
       else { await revoke({ businessId, appointmentId: booking.appointmentId }); setMessage('Private link revoked. The appointment remains confirmed.'); }
     } catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
   }
-  return <article className="card" aria-label={`Appointment for ${booking.visitorName}`}><AppointmentDetails appointment={booking} />
-    <p>Source: website · Confirmed · After-buffer: {booking.afterBufferMinutes} minutes · Protected until {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
+  return <article className="card" aria-label={`Appointment for ${booking.visitorName ?? 'Unnamed visitor'}`}><AppointmentDetails appointment={booking} />
+    <p>Source: {booking.source} · Confirmed · After-buffer: {booking.afterBufferMinutes} minutes · Protected until {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
     <AppointmentConflictReview businessId={businessId} appointmentId={booking.appointmentId} />
-    <p>{booking.hasPrivateLink ? 'Private viewing link active.' : 'Private viewing link revoked.'}</p>
+    <p>{booking.hasPrivateLink ? 'Private viewing link active.' : 'No active private viewing link.'}</p>
     <div className="actions"><button disabled={busy || !booking.hasPrivateLink} className="secondary" onClick={() => void manage(false)}>Revoke private link</button><button disabled={busy} onClick={() => void manage(true)}>Reissue private link</button></div>
     {link && <p><a href={link}>Replacement private appointment link</a></p>}<p role="status">{message}</p>
   </article>;

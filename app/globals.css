@@ -81,5 +81,12 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .appointment-hours input { min-width:0; }
 #appointment-management h4 { font-size:1.2rem; }
 #appointment-management h5 { font-size:1.1rem; margin:.5rem 0; }
+#appointment-management fieldset, #appointment-management input { min-width:0; }
 @media(max-width:600px) { .appointment-hours { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; } .appointment-hours .capability-choice { grid-column:1/-1; } }
 .appointment-booking .card, .appointment-confirmation { color:var(--ink); }
+
+.pickup-cart { color:var(--ink); min-width:0; overflow-wrap:anywhere; }
+.pickup-cart fieldset { border:0; padding:0; margin:0; min-width:0; }
+.pickup-cart input, .pickup-cart textarea, .product-card input { min-width:0; }
+.pickup-cart ul, .order-details ul { padding-left:1.3rem; }
+.order-details { min-width:0; overflow-wrap:anywhere; }

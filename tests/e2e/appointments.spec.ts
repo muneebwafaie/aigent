@@ -1,3 +1,4 @@
+import { count, value, visible, privateHref } from './private-assertions';
 import { test, expect, type Page } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { signIn, directClient, provisionCapabilityBusiness, ownerAccess } from './support';
@@ -24,7 +25,7 @@ async function prepare(page: Page, hostname: string, options: { role?: 'a' | 'b'
   fixtures.push(owner);
   const businessId = owner.businessId as Id<'businesses'>;
   await page.goto(`/dashboard/${businessId}`);
-  await expect(page.getByRole('heading', { name: 'Capability review fixture', exact: true })).toBeVisible();
+  await visible(page.getByRole('heading', { name: 'Capability review fixture', exact: true }));
   const client = await directClient(page);
   await client.mutation(api.capabilities.save, { businessId, capabilities: { commerce: false, appointments: true, forms: false } });
   const preview = await client.mutation(api.capabilities.preview, { businessId });
@@ -39,47 +40,47 @@ test('owner sets capacity and a published service; a phone-only visitor receives
   test.setTimeout(120_000);
   const { businessId } = await prepare(page, 'appointment-first.localhost');
   const settings = page.getByRole('region', { name: 'Appointment settings', exact: true });
-  await expect(settings).toBeVisible();
+  await visible(settings);
   await settings.getByLabel('Shared concurrent capacity').fill('2');
   await settings.getByLabel('Default duration (minutes)').fill('30');
   await settings.getByLabel('Default after-buffer (minutes)').fill('10');
   await settings.getByRole('button', { name: 'Save appointment settings' }).click();
-  await expect(settings.getByText('Appointment settings saved.', { exact: true })).toBeVisible();
+  await visible(settings.getByText('Appointment settings saved.', { exact: true }));
   const service = page.getByRole('region', { name: 'New service', exact: true });
   await service.getByLabel('Service name').fill('Cut and wash');
   await service.getByLabel('Price (INR)').fill('450');
   await service.getByRole('button', { name: 'Save service draft' }).click();
   const saved = page.getByRole('region', { name: 'Service: Cut and wash', exact: true });
   await saved.getByRole('button', { name: 'Publish service', exact: true }).click();
-  await expect(saved.getByText('Published', { exact: true })).toBeVisible();
+  await visible(saved.getByText('Published', { exact: true }));
   await page.reload();
-  await expect(settings.getByLabel('Shared concurrent capacity')).toHaveValue('2');
+  await value(settings.getByLabel('Shared concurrent capacity'), '2');
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const visitor = await context.newPage();
     await visitor.clock.setFixedTime(now);
     await visitor.goto('http://appointment-first.localhost:3000');
     await visitor.getByRole('button', { name: 'Choose Cut and wash' }).click();
-    await expect(visitor.getByText('30 minutes · ₹450.00', { exact: true })).toBeVisible();
+    await visible(visitor.getByText('30 minutes · ₹450.00', { exact: true }));
     await visitor.getByLabel('Appointment date').fill('2030-01-07');
     await visitor.getByRole('button', { name: '10:00', exact: true }).click();
     await visitor.getByLabel('Your name').fill('Priya');
     await visitor.getByLabel('Phone number').fill('9876543210');
-    await expect(visitor.getByLabel('Email')).toHaveCount(0);
+    await count(visitor.getByLabel('Email'), 0);
     await visitor.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-    await expect(visitor.getByRole('heading', { name: 'Appointment confirmed', exact: true })).toBeVisible();
+    await visible(visitor.getByRole('heading', { name: 'Appointment confirmed', exact: true }));
     const link = visitor.getByRole('link', { name: 'Save your private appointment link' });
-    const href = await link.getAttribute('href');
+    const href = await privateHref(link);
     expect(Boolean(href?.includes('/appointment#'))).toBe(true);
     await openPrivate(visitor, new URL(href!, visitor.url()).href);
-    await expect(visitor.getByText('Cut and wash', { exact: true })).toBeVisible();
-    await expect(visitor.getByText('Priya', { exact: true })).toBeVisible();
+    await visible(visitor.getByText('Cut and wash', { exact: true }));
+    await visible(visitor.getByText('Priya', { exact: true }));
     await reloadPrivate(visitor);
-    await expect(visitor.getByText('30 minutes · ₹450.00', { exact: true })).toBeVisible();
-    await expect(visitor.getByText('9876543210', { exact: true })).toBeVisible();
+    await visible(visitor.getByText('30 minutes · ₹450.00', { exact: true }));
+    await visible(visitor.getByText('9876543210', { exact: true }));
     expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.goto(`/dashboard/${businessId}`);
-    await expect(page.getByRole('region', { name: 'Confirmed appointments' }).getByText('Priya', { exact: true })).toBeVisible();
+    await visible(page.getByRole('region', { name: 'Confirmed appointments' }).getByText('Priya', { exact: true }));
   } finally { await context.close(); }
 });
 
@@ -111,7 +112,7 @@ test('mixed services consume one shared pool throughout service and buffer, with
     client.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: instant(date, time), visitorName, phone: '9876543210' });
   await book(visitor, long, '2030-01-07', '10:00', 'Long commitment');
   await book(visitor, short, '2030-01-07', '10:40', 'Later short commitment');
-  await expect(book(visitor, long, '2030-01-07', '10:10', 'Would overfill later')).rejects.toThrow(/no longer available/);
+  await expect(book(visitor, long, '2030-01-07', '10:10', 'Would overfill later').then(() => true)).rejects.toThrow(/no longer available/);
 
   const browserContext = await browser.newContext({ timezoneId: 'UTC' });
   try {
@@ -120,9 +121,9 @@ test('mixed services consume one shared pool throughout service and buffer, with
     await storefront.goto('http://appointment-capacity.localhost:3000');
     await storefront.getByRole('button', { name: 'Choose Long combined service' }).click();
     await storefront.getByLabel('Appointment date').fill('2030-01-07');
-    await expect(storefront.getByRole('button', { name: '11:20', exact: true })).toBeVisible();
-    await expect(storefront.getByRole('button', { name: '10:10', exact: true })).toHaveCount(0);
-    await expect(storefront.getByText('All dates and times use Asia/Kolkata.', { exact: true })).toBeVisible();
+    await visible(storefront.getByRole('button', { name: '11:20', exact: true }));
+    await count(storefront.getByRole('button', { name: '10:10', exact: true }), 0);
+    await visible(storefront.getByText('All dates and times use Asia/Kolkata.', { exact: true }));
   } finally { await browserContext.close(); }
 
   await book(visitor, long, '2030-01-08', '10:00', 'One unit already occupied');
@@ -143,7 +144,7 @@ test('mixed services consume one shared pool throughout service and buffer, with
 
   await configured(owner, { capacity: 1 });
   await book(visitor, short, '2030-01-09', '10:00', 'Buffered booking');
-  await expect(book(visitor, short, '2030-01-09', '10:30', 'Inside protected buffer')).rejects.toThrow(/no longer available/);
+  await expect(book(visitor, short, '2030-01-09', '10:30', 'Inside protected buffer').then(() => true)).rejects.toThrow(/no longer available/);
   await book(visitor, short, '2030-01-09', '10:40', 'Exactly at protected end');
 
   await configured(owner, { capacity: 2 });
@@ -152,9 +153,9 @@ test('mixed services consume one shared pool throughout service and buffer, with
   await book(visitor, long, '2030-01-10', '10:10', 'Spans both with capacity');
   await page.reload();
   const records = page.getByRole('region', { name: 'Confirmed appointments', exact: true });
-  await expect(records.getByText('Exactly at protected end', { exact: true })).toBeVisible();
-  await expect(records.getByText('Spans both with capacity', { exact: true })).toBeVisible();
-  await expect(records.getByText('Would overfill later', { exact: true })).toHaveCount(0);
+  await visible(records.getByText('Exactly at protected end', { exact: true }));
+  await visible(records.getByText('Spans both with capacity', { exact: true }));
+  await count(records.getByText('Would overfill later', { exact: true }), 0);
 });
 
 test('booked snapshots and protected time survive settings and publication changes; private links are scoped, revocable and manually reissued', async ({ page, browser }) => {
@@ -182,8 +183,8 @@ test('booked snapshots and protected time survive settings and publication chang
     expect(response?.headers()['cache-control']).toContain('no-store');
     expect(response?.headers()['referrer-policy']).toBe('no-referrer');
     expect((await response!.text()).includes(access.token)).toBe(false);
-    await expect(privatePage.getByText('Original service', { exact: true })).toBeVisible();
-    await expect(privatePage.getByText('+919876543210', { exact: true })).toBeVisible();
+    await visible(privatePage.getByText('Original service', { exact: true }));
+    await visible(privatePage.getByText('+919876543210', { exact: true }));
 
     const editor = page.getByRole('region', { name: 'Service: Original service', exact: true });
     await editor.getByLabel('Service name').fill('Future premium service');
@@ -193,20 +194,20 @@ test('booked snapshots and protected time survive settings and publication chang
     await editor.getByLabel('After-buffer override (minutes)').fill('20');
     await editor.getByRole('button', { name: 'Save service draft', exact: true }).click();
     const changed = page.getByRole('region', { name: 'Service: Future premium service', exact: true });
-    await expect(changed.getByText('Service draft saved. Publish it to update the website.', { exact: true })).toBeVisible();
+    await visible(changed.getByText('Service draft saved. Publish it to update the website.', { exact: true }));
     const catalogArgs = { ...context, paginationOpts: { numItems: 20, cursor: null } };
     expect((await visitor.query(api.appointments.catalog, catalogArgs)).page).toEqual([
       { serviceId, name: 'Original service', description: 'Original service details', durationMinutes: 30, pricePaise: 45000, timeZone: 'Asia/Kolkata' },
     ]);
     await changed.getByRole('button', { name: 'Publish service', exact: true }).click();
-    await expect(changed.getByText('Service published.', { exact: true })).toBeVisible();
+    await visible(changed.getByText('Service published.', { exact: true }));
     expect((await visitor.query(api.appointments.catalog, catalogArgs)).page[0]).toMatchObject({ name: 'Future premium service', durationMinutes: 60, pricePaise: 90000 });
     await configured(owner, { capacity: 1, timeZone: 'America/New_York', durationMinutes: 45, afterBufferMinutes: 0,
       hours: Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 570 })) });
     await reloadPrivate(privatePage);
-    await expect(privatePage.getByText('Original service', { exact: true })).toBeVisible();
-    await expect(privatePage.getByText('30 minutes · ₹450.00', { exact: true })).toBeVisible();
-    await expect(privatePage.getByText('Asia/Kolkata', { exact: true })).toBeVisible();
+    await visible(privatePage.getByText('Original service', { exact: true }));
+    await visible(privatePage.getByText('30 minutes · ₹450.00', { exact: true }));
+    await visible(privatePage.getByText('Asia/Kolkata', { exact: true }));
     const persisted = await visitor.query(api.appointments.privateView, privateArgs);
     expect(persisted).toMatchObject({ businessName: 'Shared capacity salon', startsAt: Date.parse('2030-01-07T04:30:00Z'), serviceEndsAt: Date.parse('2030-01-07T05:00:00Z'), durationMinutes: 30, pricePaise: 45000, timeZone: 'Asia/Kolkata', serviceDescription: 'Original service details' });
     await configured(owner, { capacity: 1, durationMinutes: 10, afterBufferMinutes: 0 });
@@ -215,33 +216,33 @@ test('booked snapshots and protected time survive settings and publication chang
     expect(starts).not.toContain(instant('2030-01-07', '10:30'));
     expect(starts).toContain(instant('2030-01-07', '10:40'));
     const record = page.getByRole('article', { name: 'Appointment for Snapshot visitor', exact: true });
-    await expect(record.getByText('Original service', { exact: true })).toBeVisible();
+    await visible(record.getByText('Original service', { exact: true }));
     await record.getByRole('button', { name: 'Revoke private link', exact: true }).click();
-    await expect(privatePage.getByRole('heading', { name: 'Appointment link unavailable' })).toBeVisible();
-    await expect(privatePage.getByText('Snapshot visitor', { exact: true })).toHaveCount(0);
+    await visible(privatePage.getByRole('heading', { name: 'Appointment link unavailable' }));
+    await count(privatePage.getByText('Snapshot visitor', { exact: true }), 0);
     expect(await visitor.query(api.appointments.privateView, privateArgs)).toBeNull();
     expect(await visitor.query(api.appointments.availability, availabilityArgs)).not.toContain(instant('2030-01-07', '10:30'));
     await record.getByRole('button', { name: 'Reissue private link', exact: true }).click();
     const replacement = record.getByRole('link', { name: 'Replacement private appointment link', exact: true });
-    await expect(replacement).toBeVisible();
-    const replacementHref = await replacement.getAttribute('href');
+    await visible(replacement);
+    const replacementHref = await privateHref(replacement);
     const replacementUrl = new URL(replacementHref!, 'http://localhost:3000');
     const replacementToken = new URLSearchParams(replacementUrl.hash.slice(1)).get('token')!;
     expect(replacementToken !== access.token).toBe(true);
     expect(await visitor.query(api.appointments.privateView, privateArgs)).toBeNull();
     await openPrivate(privatePage, replacementUrl.href);
-    await expect(privatePage.getByText('Snapshot visitor', { exact: true })).toBeVisible();
+    await visible(privatePage.getByText('Snapshot visitor', { exact: true }));
     await owner.client.mutation(api.capabilities.save, { businessId: owner.businessId, capabilities: { commerce: false, appointments: false, forms: false }, skip: true });
     await owner.client.mutation(api.sites.publish, { businessId: owner.businessId });
     await owner.client.mutation(api.sites.saveHostname, { businessId: owner.businessId, hostname: 'appointment-moved.localhost' });
     await page.reload();
-    await expect(page.getByRole('region', { name: 'Confirmed appointments', exact: true }).getByText('Snapshot visitor', { exact: true })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Appointment settings', exact: true })).toHaveCount(0);
+    await visible(page.getByRole('region', { name: 'Confirmed appointments', exact: true }).getByText('Snapshot visitor', { exact: true }));
+    await count(page.getByRole('region', { name: 'Appointment settings', exact: true }), 0);
     expect((await visitor.query(api.appointments.catalog, { ...catalogArgs, hostname: 'appointment-moved.localhost' })).page).toEqual([]);
-    await expect(visitor.action(api.appointmentLinks.book, { ...context, hostname: 'appointment-moved.localhost', serviceId, startsAt: instant('2030-01-08', '10:00'), visitorName: 'Disabled booking', phone: '9876543210' })).rejects.toThrow(/not available for online booking/);
+    await expect(visitor.action(api.appointmentLinks.book, { ...context, hostname: 'appointment-moved.localhost', serviceId, startsAt: instant('2030-01-08', '10:00'), visitorName: 'Disabled booking', phone: '9876543210' }).then(() => true)).rejects.toThrow(/not available for online booking/);
     await reloadPrivate(privatePage);
-    await expect(privatePage.getByText('Original service', { exact: true })).toBeVisible();
-    await expect(privatePage.getByText('30 minutes · ₹450.00', { exact: true })).toBeVisible();
+    await visible(privatePage.getByText('Original service', { exact: true }));
+    await visible(privatePage.getByText('30 minutes · ₹450.00', { exact: true }));
   } finally { await visitorContext.close(); }
 });
 
@@ -257,7 +258,7 @@ test('appointment owner operations and references require active independent own
     const b = await prepare(pageB, 'appointment-scope-b.localhost', { role: 'b', publish: false });
     await signIn(outsiderPage, 'outsider');
     await outsiderPage.goto('/dashboard');
-    await expect(outsiderPage.getByRole('heading', { name: 'No workspace connected', exact: true })).toBeVisible();
+    await visible(outsiderPage.getByRole('heading', { name: 'No workspace connected', exact: true }));
     const outsider = await directClient(outsiderPage);
     a.client = await directClient(page);
     b.client = await directClient(pageB);
@@ -273,46 +274,46 @@ test('appointment owner operations and references require active independent own
     const bContext = { businessId: b.businessId, hostname: 'appointment-scope-b.localhost' };
     const bookingInput = { serviceId: serviceA, startsAt: instant('2030-01-07', '10:00'), visitorName: 'Scoped visitor', phone: '9876543210' };
     expect((await anonymous.query(api.appointments.catalog, { ...bContext, paginationOpts })).page).toEqual([]);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...bContext, ...bookingInput, serviceId: serviceB })).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...bContext, ...bookingInput, serviceId: serviceB }).then(() => true)).rejects.toThrow(/not available for online booking/);
     await b.client.mutation(api.sites.publish, { businessId: b.businessId });
     expect((await anonymous.query(api.appointments.catalog, { ...bContext, paginationOpts })).page.map(service => service.name)).toEqual(['Scope B service']);
     expect((await anonymous.query(api.appointments.catalog, { ...aContext, businessId: b.businessId, paginationOpts })).page).toEqual([]);
     expect((await anonymous.query(api.appointments.catalog, { ...aContext, paginationOpts })).page.map(service => service.name)).toEqual(['Scope A service']);
     expect(await anonymous.query(api.appointments.availability, { ...aContext, serviceId: draft, date: '2030-01-07', currentMinute: now.getTime() })).toEqual([]);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, serviceId: draft })).rejects.toThrow(/not available for online booking/);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, serviceId: serviceB })).rejects.toThrow(/not available for online booking/);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, hostname: 'appointment-scope-b.localhost' })).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, serviceId: draft }).then(() => true)).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, serviceId: serviceB }).then(() => true)).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, hostname: 'appointment-scope-b.localhost' }).then(() => true)).rejects.toThrow(/not available for online booking/);
     const access = await anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput });
     const details = { name: 'Unauthorized service', description: '', pricePaise: 0, durationMinutes: 30, afterBufferMinutes: 0 };
     const settings = { timeZone: 'Asia/Kolkata', capacity: 1, durationMinutes: 30, afterBufferMinutes: 0, startSpacingMinutes: 10, minimumNoticeMinutes: 60, horizonDays: 7,
       hours: Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 1020 })) };
     async function denied(client: ConvexHttpClient, businessId: Id<'businesses'>, serviceId: Id<'appointmentServices'>) {
-      await expect(client.query(api.appointments.getSettings, { businessId })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.query(api.appointments.ownerServices, { businessId, paginationOpts })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.query(api.appointments.ownerList, { businessId, paginationOpts })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointments.saveSettings, { businessId, ...settings })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointments.saveService, { businessId, details })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointments.publishService, { businessId, serviceId, publish: false })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.mutation(api.appointments.revokeLink, { businessId, appointmentId: access.appointmentId })).rejects.toThrow(/Sign in again|unavailable to your account/);
-      await expect(client.action(api.appointmentLinks.reissue, { businessId, appointmentId: access.appointmentId })).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.query(api.appointments.getSettings, { businessId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.query(api.appointments.ownerServices, { businessId, paginationOpts }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.query(api.appointments.ownerList, { businessId, paginationOpts }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointments.saveSettings, { businessId, ...settings }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointments.saveService, { businessId, details }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointments.publishService, { businessId, serviceId, publish: false }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointments.revokeLink, { businessId, appointmentId: access.appointmentId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.action(api.appointmentLinks.reissue, { businessId, appointmentId: access.appointmentId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable to your account/);
     }
     await denied(a.client, b.businessId, serviceB);
     await denied(b.client, a.businessId, serviceA);
     await denied(anonymous, a.businessId, serviceA);
     await denied(outsider, a.businessId, serviceA);
     for (const [owner, foreignService] of [[a, serviceB], [b, serviceA]] as const) {
-      await expect(owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId: foreignService, details })).rejects.toThrow(/Service unavailable in this business/);
-      await expect(owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId: foreignService, publish: true })).rejects.toThrow(/Service unavailable in this business/);
+      await expect(owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId: foreignService, details }).then(() => true)).rejects.toThrow(/Service unavailable in this business/);
+      await expect(owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId: foreignService, publish: true }).then(() => true)).rejects.toThrow(/Service unavailable in this business/);
     }
-    await expect(b.client.mutation(api.appointments.revokeLink, { businessId: b.businessId, appointmentId: access.appointmentId })).rejects.toThrow(/Appointment unavailable in this business/);
-    await expect(b.client.action(api.appointmentLinks.reissue, { businessId: b.businessId, appointmentId: access.appointmentId })).rejects.toThrow(/Appointment unavailable in this business/);
+    await expect(b.client.mutation(api.appointments.revokeLink, { businessId: b.businessId, appointmentId: access.appointmentId }).then(() => true)).rejects.toThrow(/Appointment unavailable in this business/);
+    await expect(b.client.action(api.appointmentLinks.reissue, { businessId: b.businessId, appointmentId: access.appointmentId }).then(() => true)).rejects.toThrow(/Appointment unavailable in this business/);
     await a.client.mutation(api.appointments.publishService, { businessId: a.businessId, serviceId: serviceA, publish: false });
     expect((await anonymous.query(api.appointments.catalog, { ...aContext, paginationOpts })).page).toEqual([]);
-    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, startsAt: instant('2030-01-07', '12:00') })).rejects.toThrow(/not available for online booking/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...aContext, ...bookingInput, startsAt: instant('2030-01-07', '12:00') }).then(() => true)).rejects.toThrow(/not available for online booking/);
     expect(await anonymous.query(api.appointments.privateView, { businessId: a.businessId, ...access })).toMatchObject({ visitorName: 'Scoped visitor', serviceName: 'Scope A service' });
     await a.client.mutation(api.appointments.publishService, { businessId: a.businessId, serviceId: serviceA, publish: true });
     await ownerAccess(a.identity, false); restore = () => ownerAccess(a.identity, true);
-    await expect(page.getByRole('heading', { name: 'Workspace unavailable', exact: true })).toBeVisible();
+    await visible(page.getByRole('heading', { name: 'Workspace unavailable', exact: true }));
     await denied(a.client, a.businessId, serviceA);
     expect((await anonymous.query(api.appointments.catalog, { ...aContext, paginationOpts })).page.map(service => service.name)).toEqual(['Scope A service']);
     expect(await anonymous.query(api.appointments.privateView, { businessId: a.businessId, ...access })).toMatchObject({ status: 'confirmed' });
@@ -338,23 +339,23 @@ test('the controlled server clock enforces notice, rolling horizon, local workin
   const forgedClock = await visitor.query(api.appointments.availability, { ...availability, currentMinute: Date.parse('2030-01-07T02:30:00Z') });
   expect(forgedClock).toContain(Date.parse('2030-01-07T04:20:00Z'));
   const book = (startsAt: number, visitorName: string) => visitor.action(api.appointmentLinks.book, { ...context, serviceId, startsAt, visitorName, phone: '9876543210' });
-  await expect(book(Date.parse('2030-01-07T04:20:00Z'), 'Too little notice')).rejects.toThrow(/hours, notice or horizon/);
+  await expect(book(Date.parse('2030-01-07T04:20:00Z'), 'Too little notice').then(() => true)).rejects.toThrow(/hours, notice or horizon/);
   await book(Date.parse('2030-01-07T04:30:00Z'), 'Exact notice boundary');
-  await expect(book(Date.parse('2030-01-07T11:20:00Z'), 'Buffer beyond closing')).rejects.toThrow(/hours, notice or horizon/);
+  await expect(book(Date.parse('2030-01-07T11:20:00Z'), 'Buffer beyond closing').then(() => true)).rejects.toThrow(/hours, notice or horizon/);
   const lastDay = await visitor.query(api.appointments.availability, { ...availability, date: '2030-01-08' });
   expect(lastDay).toEqual([Date.parse('2030-01-08T03:30:00Z')]); // 09:00 local: exactly 24 hours from server now.
   await book(Date.parse('2030-01-08T03:30:00Z'), 'Exact horizon boundary');
-  await expect(book(Date.parse('2030-01-08T03:40:00Z'), 'Beyond horizon')).rejects.toThrow(/hours, notice or horizon/);
+  await expect(book(Date.parse('2030-01-08T03:40:00Z'), 'Beyond horizon').then(() => true)).rejects.toThrow(/hours, notice or horizon/);
   await configured(owner, { capacity: 1 });
   expect(await visitor.query(api.appointments.availability, { ...availability, date: '2030-01-13' })).toEqual([]);
-  await expect(book(Date.parse('2030-01-13T04:30:00Z'), 'Closed Sunday')).rejects.toThrow(/hours, notice or horizon/);
-  await expect(configured(owner, { timeZone: 'Invalid/Zone' })).rejects.toThrow(/valid IANA time zone/);
-  await expect(configured(owner, { capacity: 0 })).rejects.toThrow(/Check capacity/);
+  await expect(book(Date.parse('2030-01-13T04:30:00Z'), 'Closed Sunday').then(() => true)).rejects.toThrow(/hours, notice or horizon/);
+  await expect(configured(owner, { timeZone: 'Invalid/Zone' }).then(() => true)).rejects.toThrow(/valid IANA time zone/);
+  await expect(configured(owner, { capacity: 0 }).then(() => true)).rejects.toThrow(/Check capacity/);
 
   const hours = Array.from({ length: 7 }, (_, i) => i === 0 ? { closed: false, open: 60, close: 240 } : { closed: false, open: 540, close: 1020 });
   await configured(owner, { timeZone: 'America/New_York', capacity: 1, durationMinutes: 30, afterBufferMinutes: 0, startSpacingMinutes: 30, minimumNoticeMinutes: 0, horizonDays: 90, hours });
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Appointment settings', exact: true }).getByLabel('Business time zone')).toHaveValue('America/New_York');
+  await value(page.getByRole('region', { name: 'Appointment settings', exact: true }).getByLabel('Business time zone'), 'America/New_York');
   const springStarts = await visitor.query(api.appointments.availability, { ...availability, date: '2030-03-10' });
   expect(springStarts).toEqual([
     Date.parse('2030-03-10T06:00:00Z'), Date.parse('2030-03-10T06:30:00Z'), Date.parse('2030-03-10T07:00:00Z'), Date.parse('2030-03-10T07:30:00Z'),
@@ -366,16 +367,16 @@ test('the controlled server clock enforces notice, rolling horizon, local workin
     await storefront.goto('http://appointment-time.localhost:3000');
     await storefront.getByRole('button', { name: 'Choose Local time service' }).click();
     await storefront.getByLabel('Appointment date').fill('2030-03-10');
-    await expect(storefront.getByText('All dates and times use America/New_York.', { exact: true })).toBeVisible();
-    await expect(storefront.getByRole('button', { name: '01:30 GMT-5', exact: true })).toBeVisible();
-    await expect(storefront.getByRole('button', { name: /^02:00(?: |$)/ })).toHaveCount(0);
-    await expect(storefront.getByRole('button', { name: /^02:30(?: |$)/ })).toHaveCount(0);
+    await visible(storefront.getByText('All dates and times use America/New_York.', { exact: true }));
+    await visible(storefront.getByRole('button', { name: '01:30 GMT-5', exact: true }));
+    await count(storefront.getByRole('button', { name: /^02:00(?: |$)/ }), 0);
+    await count(storefront.getByRole('button', { name: /^02:30(?: |$)/ }), 0);
     await storefront.getByRole('button', { name: '03:00 GMT-4', exact: true }).click();
     await storefront.getByLabel('Your name').fill('DST visitor');
     await storefront.getByLabel('Phone number').fill('9876543210');
     await storefront.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-    await expect(storefront.getByRole('heading', { name: 'Appointment confirmed', exact: true })).toBeVisible();
-    await expect(storefront.getByText('10 Mar 2030, 03:00 GMT-4', { exact: true })).toBeVisible();
+    await visible(storefront.getByRole('heading', { name: 'Appointment confirmed', exact: true }));
+    await visible(storefront.getByText('10 Mar 2030, 03:00 GMT-4', { exact: true }));
     const booking = (await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page.find(record => record.visitorName === 'DST visitor');
     expect(booking).toMatchObject({ startsAt: Date.parse('2030-03-10T07:00:00Z'), serviceEndsAt: Date.parse('2030-03-10T07:30:00Z'), timeZone: 'America/New_York' });
     // Sydney's repeated hour is inside the same controlled 90-day horizon.
@@ -386,14 +387,14 @@ test('the controlled server clock enforces notice, rolling horizon, local workin
     await storefront.getByRole('button', { name: 'Choose Local time service' }).click();
     await storefront.getByLabel('Appointment date').fill('2030-04-07');
     const laterFold = storefront.getByRole('button', { name: '02:00 GMT+10', exact: true });
-    await expect(laterFold).toBeVisible();
-    await expect(storefront.getByRole('button', { name: '02:00 GMT+11', exact: true })).toHaveCount(0);
+    await visible(laterFold);
+    await count(storefront.getByRole('button', { name: '02:00 GMT+11', exact: true }), 0);
     await laterFold.click();
     await storefront.getByLabel('Your name').fill('Later repeated hour');
     await storefront.getByLabel('Phone number').fill('9876543210');
     await storefront.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-    await expect(storefront.getByRole('heading', { name: 'Appointment confirmed', exact: true })).toBeVisible();
-    await expect(storefront.getByText('7 Apr 2030, 02:00 GMT+10', { exact: true })).toBeVisible();
+    await visible(storefront.getByRole('heading', { name: 'Appointment confirmed', exact: true }));
+    await visible(storefront.getByText('7 Apr 2030, 02:00 GMT+10', { exact: true }));
     const repeated = (await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page.find(record => record.visitorName === 'Later repeated hour');
     expect(repeated).toMatchObject({ startsAt: Date.parse('2030-04-06T16:00:00Z'), serviceEndsAt: Date.parse('2030-04-06T16:30:00Z'), timeZone: 'Australia/Sydney' });
   } finally { await visitorContext.close(); }
@@ -405,24 +406,24 @@ test('an inquiry date collects information without creating an appointment or co
   const capabilities = page.getByRole('region', { name: 'Business capabilities', exact: true });
   await capabilities.getByRole('checkbox', { name: 'Inquiry forms', exact: true }).check();
   await capabilities.getByRole('button', { name: 'Save capabilities', exact: true }).click();
-  await expect(capabilities.getByText('Capabilities saved as a draft. Your live website has not changed.', { exact: true })).toBeVisible();
+  await visible(capabilities.getByText('Capabilities saved as a draft. Your live website has not changed.', { exact: true }));
   await capabilities.getByRole('button', { name: 'Preview capability draft', exact: true }).click();
   await capabilities.getByRole('button', { name: 'Approve capability draft', exact: true }).click();
-  await expect(capabilities.getByText('Capability draft approved. Publish your website to make it public.', { exact: true })).toBeVisible();
+  await visible(capabilities.getByText('Capability draft approved. Publish your website to make it public.', { exact: true }));
   const settings = page.getByRole('region', { name: 'Appointment settings', exact: true });
   await settings.getByLabel('Shared concurrent capacity').fill('1');
   await settings.getByLabel('Default duration (minutes)').fill('30');
   await settings.getByLabel('Default after-buffer (minutes)').fill('10');
   await settings.getByLabel('Start-time spacing (minutes)').fill('10');
   await settings.getByRole('button', { name: 'Save appointment settings', exact: true }).click();
-  await expect(settings.getByText('Appointment settings saved.', { exact: true })).toBeVisible();
+  await visible(settings.getByText('Appointment settings saved.', { exact: true }));
   const service = page.getByRole('region', { name: 'New service', exact: true });
   await service.getByLabel('Service name').fill('Appointment after inquiry');
   await service.getByLabel('Price (INR)').fill('300');
   await service.getByRole('button', { name: 'Save service draft', exact: true }).click();
   const saved = page.getByRole('region', { name: 'Service: Appointment after inquiry', exact: true });
   await saved.getByRole('button', { name: 'Publish service', exact: true }).click();
-  await expect(saved.getByText('Published', { exact: true })).toBeVisible();
+  await visible(saved.getByText('Published', { exact: true }));
 
   await page.getByRole('link', { name: 'Inquiry forms', exact: true }).first().click();
   await page.getByRole('link', { name: 'Add form', exact: true }).click();
@@ -431,7 +432,7 @@ test('an inquiry date collects information without creating an appointment or co
   await page.getByLabel('Field 1 label', { exact: true }).fill('Preferred visit date');
   await page.getByLabel('Field 1 required', { exact: true }).check();
   await page.getByRole('button', { name: 'Save form draft', exact: true }).click();
-  await expect(page.getByText('Form draft saved. Publish your website to make it public.', { exact: true })).toBeVisible();
+  await visible(page.getByText('Form draft saved. Publish your website to make it public.', { exact: true }));
   const formPath = new URL(page.url()).pathname;
   await page.goto(`/dashboard/${owner.businessId}`);
   const website = page.getByRole('region', { name: 'Website', exact: true });
@@ -439,9 +440,9 @@ test('an inquiry date collects information without creating an appointment or co
   await website.getByLabel('Background color', { exact: true }).fill('#10251e');
   await website.getByLabel('Text color', { exact: true }).fill('#ffffff');
   await website.getByRole('button', { name: 'Save draft', exact: true }).click();
-  await expect(website.getByText('Draft saved. Your live website has not changed.', { exact: true })).toBeVisible();
+  await visible(website.getByText('Draft saved. Your live website has not changed.', { exact: true }));
   await website.getByRole('button', { name: 'Publish website', exact: true }).click();
-  await expect(website.getByText('Website published.', { exact: true })).toBeVisible();
+  await visible(website.getByText('Website published.', { exact: true }));
 
   const visitors = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'UTC' });
   try {
@@ -454,7 +455,7 @@ test('an inquiry date collects information without creating an appointment or co
     expect(await heading.evaluate(element => getComputedStyle(element).color)).not.toBe(await card.evaluate(element => getComputedStyle(element).backgroundColor));
     await booking.getByRole('button', { name: 'Choose Appointment after inquiry', exact: true }).click();
     await booking.getByLabel('Appointment date').fill('2030-01-07');
-    await expect(booking.getByRole('button', { name: '10:00', exact: true })).toBeVisible();
+    await visible(booking.getByRole('button', { name: '10:00', exact: true }));
     const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
     const context = { businessId: owner.businessId, hostname: 'appointment-inquiry.localhost' };
     const published = (await anonymous.query(api.appointments.catalog, { ...context, paginationOpts: { numItems: 20, cursor: null } })).page[0];
@@ -464,24 +465,24 @@ test('an inquiry date collects information without creating an appointment or co
     const inquiry = visitor.getByRole('form', { name: 'Preferred visit inquiry', exact: true });
     await inquiry.getByLabel('Preferred visit date', { exact: false }).fill('2030-01-07');
     await inquiry.getByRole('button', { name: 'Send inquiry', exact: true }).click();
-    await expect(visitor.getByRole('region', { name: 'Preferred visit inquiry confirmation', exact: true })).toBeVisible();
-    await expect(visitor.getByText('Dates collect information only. This inquiry does not place an order or book an appointment.', { exact: true })).toBeVisible();
+    await visible(visitor.getByRole('region', { name: 'Preferred visit inquiry confirmation', exact: true }));
+    await visible(visitor.getByText('Dates collect information only. This inquiry does not place an order or book an appointment.', { exact: true }));
     expect(await anonymous.query(api.appointments.availability, availability)).toEqual(before);
     await page.reload();
-    await expect(page.getByRole('region', { name: 'Confirmed appointments', exact: true }).getByText('No confirmed appointments yet.', { exact: true })).toBeVisible();
+    await visible(page.getByRole('region', { name: 'Confirmed appointments', exact: true }).getByText('No confirmed appointments yet.', { exact: true }));
     await page.goto(formPath);
     await page.getByRole('link', { name: 'Review submission', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Preferred visit inquiry — submission', exact: true })).toBeVisible();
-    await expect(page.getByText('2030-01-07', { exact: true })).toBeVisible();
+    await visible(page.getByRole('heading', { name: 'Preferred visit inquiry — submission', exact: true }));
+    await visible(page.getByText('2030-01-07', { exact: true }));
     await page.reload();
-    await expect(page.getByText('2030-01-07', { exact: true })).toBeVisible();
+    await visible(page.getByText('2030-01-07', { exact: true }));
     await booking.getByRole('button', { name: '10:00', exact: true }).click();
     await booking.getByLabel('Your name').fill('Actual appointment visitor');
     await booking.getByLabel('Phone number').fill('9876543210');
     await booking.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-    await expect(visitor.getByRole('heading', { name: 'Appointment confirmed', exact: true })).toBeVisible();
+    await visible(visitor.getByRole('heading', { name: 'Appointment confirmed', exact: true }));
     await page.goto(`/dashboard/${owner.businessId}`);
-    await expect(page.getByRole('region', { name: 'Confirmed appointments', exact: true }).getByText('Actual appointment visitor', { exact: true })).toBeVisible();
+    await visible(page.getByRole('region', { name: 'Confirmed appointments', exact: true }).getByText('Actual appointment visitor', { exact: true }));
     const afterBooking = await anonymous.query(api.appointments.availability, availability);
     expect(afterBooking).not.toContain(Date.parse('2030-01-07T04:30:00Z'));
     expect(afterBooking).toContain(Date.parse('2030-01-07T05:10:00Z')); // 10:40 local, after the actual booking's protected interval.

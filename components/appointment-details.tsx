@@ -20,7 +20,7 @@ export function AppointmentDetails({ appointment }: { appointment: AppointmentVi
     <dt>Duration and price</dt><dd>{servicePrice(appointment.durationMinutes, appointment.pricePaise)}</dd>
     <dt>Starts</dt><dd>{appointmentTime(appointment.startsAt, appointment.timeZone)}</dd>
     <dt>Service ends</dt><dd>{appointmentTime(appointment.serviceEndsAt, appointment.timeZone)}</dd>
-    <dt>Time zone</dt><dd>{appointment.timeZone}</dd><dt>Visitor</dt><dd>{appointment.visitorName}</dd><dt>Phone</dt><dd>{appointment.phone}</dd>
+    <dt>Time zone</dt><dd>{appointment.timeZone}</dd><dt>Visitor</dt><dd>{appointment.visitorName ?? 'Not provided'}</dd><dt>Phone</dt><dd>{appointment.phone ?? 'Not provided'}</dd>
     {appointment.businessContact && <><dt>Contact the business</dt><dd>{appointment.businessContact}</dd></>}
   </dl>;
 }
