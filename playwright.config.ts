@@ -7,5 +7,8 @@ export default defineConfig({
     { name: 'setup', testMatch: /clerk\.setup\.ts/ },
     { name: 'chromium', testIgnore: /clerk\.setup\.ts/, dependencies: ['setup'] },
   ],
-  webServer: { command: 'npm run dev', url: 'http://localhost:3000', reuseExistingServer: false },
+  webServer: {
+    command: process.env.E2E_PRODUCTION === '1' ? 'npm run build && npm run start' : 'npm run dev',
+    url: 'http://localhost:3000', reuseExistingServer: false,
+  },
 });

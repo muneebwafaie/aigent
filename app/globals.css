@@ -19,6 +19,12 @@ button:disabled { opacity:.5; cursor:wait; }
 .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:1rem; }
 label { display:block; font-weight:600; margin:1rem 0 .4rem; }
 input { display:block; width:100%; max-width:520px; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; background:white; color:var(--ink); }
+textarea { display:block; width:100%; max-width:640px; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; background:white; color:var(--ink); resize:vertical; }
+.site-content p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.storefront { max-width:900px; padding-top:clamp(4rem,12vw,9rem); }
+.storefront h1 { max-width:18ch; overflow-wrap:anywhere; }
+.storefront-intro { font-size:clamp(1.1rem,2.5vw,1.45rem); }
+.storefront-contact { margin-top:4rem; padding-top:2rem; border-top:1px solid var(--border); }
 :focus-visible { outline:3px solid #d08b38; outline-offset:4px; }
 .notice { border-left:3px solid #b37324; padding:.4rem 1rem; }
 textarea { display:block; width:100%; max-width:520px; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; background:white; color:var(--ink); resize:vertical; }

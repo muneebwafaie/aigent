@@ -2,6 +2,8 @@
 
 A Basic-tier pilot for independent retailers and service businesses in India, built with Next.js and a shared Convex backend.
 
-Start with [local owner workspace setup](docs/development/owner-workspace.md). Owners sign in with Clerk Google/email, while Convex owns business memberships and authorization. Automated tests use the approved Clerk development instance and a fresh isolated local Convex backend. Issue #5 still requires a human Google OAuth smoke test before acceptance.
+Start with [local owner workspace setup](docs/development/owner-workspace.md). Owners sign in with Clerk Google/email, while Convex owns business memberships and authorization. Automated tests use the approved Clerk development instance and a fresh isolated local Convex backend. The user confirmed Google and real-inbox email sign-in smoke checks on 2026-12-26, completing #5.
+
+Owners can prepare, privately preview and publish a minimal website on a registered platform subdomain. See [storefront publication and local hostname configuration](docs/development/storefront-publication.md). Platform domains/DNS and hosted preparation remain #7.
 
 The approved product scope and testing decisions are in [the pilot specification](docs/specs/basic-tier-pilot.md). Work is tracked in [GitHub Issues](https://github.com/muneebwafaie/aigent/issues).

@@ -121,9 +121,13 @@ try {
   if (!url || !['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error('Tests require loopback Convex');
   localEnv.CONVEX_DEPLOYMENT = config.CONVEX_DEPLOYMENT;
   await exec(process.execPath, [convexCli, 'env', 'set', 'CLERK_JWT_ISSUER_DOMAIN', target.issuer], { cwd: fixture, env: localEnv });
+  await exec(process.execPath, [convexCli, 'env', 'set', 'PLATFORM_HOSTNAME_SUFFIX', 'localhost'], { cwd: fixture, env: localEnv });
+  await exec(process.execPath, [convexCli, 'env', 'set', 'OWNER_HOSTNAME', 'localhost'], { cwd: fixture, env: localEnv });
   const synced = ready();
   await cp(join(root, 'convex'), join(fixture, 'convex'), { recursive: true });
   try { await synced; } catch (error) { console.error(backendLog); throw error; }
+  // Keep checked-in API types in sync with the real isolated deployment's code generation.
+  await cp(join(fixture, 'convex/_generated'), join(root, 'convex/_generated'), { recursive: true });
   console.log('Isolated local Convex is ready with the approved Clerk development issuer.');
 
   const runId = randomUUID().replaceAll('-', '').slice(0, 16);

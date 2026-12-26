@@ -18,4 +18,13 @@ export default defineSchema({
     businessId: v.id('businesses'), identityId: v.id('identities'),
     role: v.literal('owner'), active: v.boolean(),
   }).index('by_identity', ['identityId']).index('by_business_identity', ['businessId', 'identityId']),
+  websites: defineTable({
+    businessId: v.id('businesses'),
+    draft: v.object({ title: v.string(), description: v.string(), contact: v.string() }),
+    published: v.optional(v.object({ title: v.string(), description: v.string(), contact: v.string() })),
+    publishedAt: v.optional(v.number()),
+  }).index('by_business', ['businessId']),
+  hostnames: defineTable({
+    hostname: v.string(), businessId: v.id('businesses'), kind: v.literal('platform'),
+  }).index('by_hostname', ['hostname']).index('by_business', ['businessId']),
 });
