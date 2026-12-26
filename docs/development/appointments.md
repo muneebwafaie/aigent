@@ -37,7 +37,7 @@ npm run typecheck
 npx tsc --noEmit --project convex/tsconfig.json
 ```
 
-The wrapper keeps traces off and disables the runner’s automatic failure-page snapshots. Private-link navigation helpers report failures without embedding the URL, and token comparisons avoid printing the bearer secret. No production users, account configuration, deployments or delivery providers are used.
+The wrapper keeps traces off and disables the runner’s automatic failure-page snapshots. Private-link navigation/href helpers report failures without embedding the URL, and negative action assertions mask successful secret-bearing results. Order, capacity-appointment and staff-appointment journeys poll plain observable values for UI assertions: the installed Playwright locator matchers embed ARIA failure snapshots even when `PLAYWRIGHT_NO_COPY_PROMPT` disables teardown snapshots. Token comparisons avoid printing the bearer secret. No production users, account configuration, deployments or delivery providers are used.
 
 ## Verification evidence
 
