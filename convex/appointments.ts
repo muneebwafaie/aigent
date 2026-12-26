@@ -5,8 +5,10 @@ import type { Doc, Id } from './_generated/dataModel';
 import { requireOwner } from './lib/access';
 import { capabilitySetup } from './lib/capabilitySetup';
 import { normalizeHostname } from './lib/hostname';
-import { bookingArgs, effectiveService, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
+import { appointmentNow } from './lib/appointmentClock';
+import { bookingArgs, day, effectiveService, schedulingModel, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
 import { settingsFor, availableStarts, admitAppointment } from './lib/appointmentAdmission';
+import { eligibleStaff } from './lib/appointmentStaff';
 
 const contextArgs = { businessId: v.id('businesses'), hostname: v.string() };
 async function publishedBusiness(ctx: QueryCtx, businessId: Id<'businesses'>, input: string) {
@@ -32,7 +34,7 @@ async function ownedAppointment(ctx: QueryCtx, businessId: Id<'businesses'>, app
 }
 function visitorDetails(booking: Doc<'appointments'>) {
   return { appointmentId: booking._id, status: booking.status, businessName: booking.businessName, businessContact: booking.businessContact,
-    serviceName: booking.serviceName, serviceDescription: booking.serviceDescription, durationMinutes: booking.durationMinutes, pricePaise: booking.pricePaise,
+    staffId: booking.staffId, staffName: booking.staffName, schedulingModel: booking.schedulingModel ?? 'capacity', serviceName: booking.serviceName, serviceDescription: booking.serviceDescription, durationMinutes: booking.durationMinutes, pricePaise: booking.pricePaise,
     timeZone: booking.timeZone, startsAt: booking.startsAt, serviceEndsAt: booking.serviceEndsAt, visitorName: booking.visitorName, phone: booking.phone };
 }
 export const getSettings = query({
@@ -45,13 +47,21 @@ export const getSettings = query({
   },
 });
 export const saveSettings = mutation({
-  args: { businessId: v.id('businesses'), timeZone: v.string(), ...settingsFields },
+  args: { businessId: v.id('businesses'), timeZone: v.string(), model: v.optional(schedulingModel), ...settingsFields },
   handler: async (ctx, { businessId, timeZone: input, ...settings }) => {
     await requireOwner(ctx, businessId);
     const timeZone = input.trim();
     validateSettings(settings, timeZone);
     const existing = await ctx.db.query('appointmentSettings').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
-    const values = { ...settings, model: 'capacity' as const, businessId };
+    const model = settings.model ?? existing?.model ?? 'capacity';
+    if (model !== (existing?.model ?? 'capacity')) {
+      const now = appointmentNow();
+      const future = await ctx.db.query('appointments').withIndex('by_business_start', q => q.eq('businessId', businessId).gte('startsAt', now - day)).take(5001);
+      if (future[5000] || future.some(booking => booking.status === 'confirmed' && booking.protectedEndsAt > now)) {
+        throw new ConvexError('Scheduling model cannot change while confirmed appointments or their buffers are still active. Finish or explicitly cancel those commitments first.');
+      }
+    }
+    const values = { ...settings, model, businessId };
     if (existing) await ctx.db.replace('appointmentSettings', existing._id, values);
     else await ctx.db.insert('appointmentSettings', values);
     await ctx.db.patch('businesses', businessId, { timeZone });
@@ -100,28 +110,39 @@ export const catalog = query({
     }) };
   },
 });
+export const staffOptions = query({
+  args: { ...contextArgs, serviceId: v.id('appointmentServices') },
+  handler: async (ctx, { businessId, hostname, serviceId }) => {
+    const context = await publishedBusiness(ctx, businessId, hostname);
+    const service = await ctx.db.get('appointmentServices', serviceId);
+    if (!context || service?.businessId !== businessId || !service.published) return null;
+    const settings = await settingsFor(ctx, businessId);
+    return { model: settings.model ?? 'capacity', staff: settings.model === 'staff'
+      ? (await eligibleStaff(ctx, businessId, serviceId)).map(person => ({ staffId: person._id, name: person.name })) : [] };
+  },
+});
 export const availability = query({
-  args: { ...contextArgs, serviceId: v.id('appointmentServices'), date: v.string(), currentMinute: v.number() },
-  handler: async (ctx, { businessId, hostname, serviceId, date, currentMinute }) => {
+  args: { ...contextArgs, serviceId: v.id('appointmentServices'), date: v.string(), currentMinute: v.number(), staffId: v.optional(v.id('appointmentStaff')) },
+  handler: async (ctx, { businessId, hostname, serviceId, date, currentMinute, staffId }) => {
     const context = await publishedBusiness(ctx, businessId, hostname);
     const service = await ctx.db.get('appointmentServices', serviceId);
     if (!context || service?.businessId !== businessId || !service.published || !Number.isSafeInteger(currentMinute)) return [];
     const settings = await settingsFor(ctx, businessId);
-    return availableStarts(ctx, { businessId, serviceId, timeZone: context.business.timeZone, settings, service: service.published, date, now: currentMinute });
+    return availableStarts(ctx, { businessId, serviceId, timeZone: context.business.timeZone, settings, service: service.published, date, now: currentMinute, staffId });
   },
 });
 // Website admission is invoked by the secure-random action. Manual creation uses
 // the same shared helper in its owner-authorized serializable mutation.
 export const reserve = internalMutation({
   args: { ...bookingArgs, tokenHash: v.string() },
-  handler: async (ctx, { businessId, hostname, serviceId, startsAt, visitorName: input, phone: inputPhone, tokenHash }) => {
+  handler: async (ctx, { businessId, hostname, serviceId, startsAt, visitorName: input, phone: inputPhone, tokenHash, staffId }) => {
     const context = await publishedBusiness(ctx, businessId, hostname);
     const service = await ctx.db.get('appointmentServices', serviceId);
     if (!context || service?.businessId !== businessId || !service.published) throw new ConvexError('This service is not available for online booking.');
     const visitorName = input.trim();
     const phone = inputPhone.trim().replace(/[\s()-]/g, '');
     if (!visitorName || visitorName.length > 120 || !/^\+?\d{7,15}$/.test(phone)) throw new ConvexError('Enter your name and a phone number with 7–15 digits.');
-    const snapshot = await admitAppointment(ctx, { businessId, serviceId, timeZone: context.business.timeZone, service: service.published, startsAt });
+    const snapshot = await admitAppointment(ctx, { businessId, serviceId, timeZone: context.business.timeZone, service: service.published, startsAt, staffId });
     return ctx.db.insert('appointments', { businessId, serviceId, source: 'website', status: 'confirmed',
       businessName: context.title, businessContact: context.contact, ...snapshot, visitorName, phone, tokenHash });
   },

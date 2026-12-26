@@ -11,6 +11,7 @@
 import type * as appointmentAvailability from "../appointmentAvailability.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointmentManual from "../appointmentManual.js";
+import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
 import type * as capabilities from "../capabilities.js";
 import type * as customerImports from "../customerImports.js";
@@ -21,7 +22,9 @@ import type * as lib_access from "../lib/access.js";
 import type * as lib_appointmentAdmission from "../lib/appointmentAdmission.js";
 import type * as lib_appointmentBlocks from "../lib/appointmentBlocks.js";
 import type * as lib_appointmentClock from "../lib/appointmentClock.js";
+import type * as lib_appointmentResources from "../lib/appointmentResources.js";
 import type * as lib_appointmentRules from "../lib/appointmentRules.js";
+import type * as lib_appointmentStaff from "../lib/appointmentStaff.js";
 import type * as lib_capabilities from "../lib/capabilities.js";
 import type * as lib_capabilitySetup from "../lib/capabilitySetup.js";
 import type * as lib_catalogAccess from "../lib/catalogAccess.js";
@@ -30,6 +33,8 @@ import type * as lib_hostname from "../lib/hostname.js";
 import type * as lib_inquiryFormSchema from "../lib/inquiryFormSchema.js";
 import type * as lib_inquiryPublication from "../lib/inquiryPublication.js";
 import type * as lib_mediaAccess from "../lib/mediaAccess.js";
+import type * as lib_onlineStock from "../lib/onlineStock.js";
+import type * as lib_onlineStockSchema from "../lib/onlineStockSchema.js";
 import type * as lib_productContent from "../lib/productContent.js";
 import type * as lib_siteContent from "../lib/siteContent.js";
 import type * as lib_siteTemplates from "../lib/siteTemplates.js";
@@ -38,6 +43,7 @@ import type * as operators from "../operators.js";
 import type * as previewReview from "../previewReview.js";
 import type * as products from "../products.js";
 import type * as sites from "../sites.js";
+import type * as stock from "../stock.js";
 import type * as workspaces from "../workspaces.js";
 
 import type {
@@ -50,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   appointmentAvailability: typeof appointmentAvailability;
   appointmentLinks: typeof appointmentLinks;
   appointmentManual: typeof appointmentManual;
+  appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
   capabilities: typeof capabilities;
   customerImports: typeof customerImports;
@@ -60,7 +67,9 @@ declare const fullApi: ApiFromModules<{
   "lib/appointmentAdmission": typeof lib_appointmentAdmission;
   "lib/appointmentBlocks": typeof lib_appointmentBlocks;
   "lib/appointmentClock": typeof lib_appointmentClock;
+  "lib/appointmentResources": typeof lib_appointmentResources;
   "lib/appointmentRules": typeof lib_appointmentRules;
+  "lib/appointmentStaff": typeof lib_appointmentStaff;
   "lib/capabilities": typeof lib_capabilities;
   "lib/capabilitySetup": typeof lib_capabilitySetup;
   "lib/catalogAccess": typeof lib_catalogAccess;
@@ -69,6 +78,8 @@ declare const fullApi: ApiFromModules<{
   "lib/inquiryFormSchema": typeof lib_inquiryFormSchema;
   "lib/inquiryPublication": typeof lib_inquiryPublication;
   "lib/mediaAccess": typeof lib_mediaAccess;
+  "lib/onlineStock": typeof lib_onlineStock;
+  "lib/onlineStockSchema": typeof lib_onlineStockSchema;
   "lib/productContent": typeof lib_productContent;
   "lib/siteContent": typeof lib_siteContent;
   "lib/siteTemplates": typeof lib_siteTemplates;
@@ -77,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   previewReview: typeof previewReview;
   products: typeof products;
   sites: typeof sites;
+  stock: typeof stock;
   workspaces: typeof workspaces;
 }>;
 

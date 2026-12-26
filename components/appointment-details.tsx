@@ -15,6 +15,7 @@ export function appointmentLink(businessId: string, appointmentId: string, token
 }
 export function AppointmentDetails({ appointment }: { appointment: AppointmentView }) {
   return <dl><dt>Business</dt><dd>{appointment.businessName}</dd><dt>Service</dt><dd>{appointment.serviceName}</dd>
+    {appointment.staffName && <><dt>Staff</dt><dd>{appointment.staffName}</dd></>}
     {appointment.serviceDescription && <><dt>Service details</dt><dd>{appointment.serviceDescription}</dd></>}
     <dt>Duration and price</dt><dd>{servicePrice(appointment.durationMinutes, appointment.pricePaise)}</dd>
     <dt>Starts</dt><dd>{appointmentTime(appointment.startsAt, appointment.timeZone)}</dd>

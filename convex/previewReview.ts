@@ -15,6 +15,7 @@ export const cleanSmokeBusiness = internalMutation({
     const customers = await ctx.db.query('customers').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const products = await ctx.db.query('products').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const appointments = await ctx.db.query('appointments').withIndex('by_business_start', q => q.eq('businessId', businessId)).first();
+    const staff = await ctx.db.query('appointmentStaff').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const services = await ctx.db.query('appointmentServices').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const appointmentSettings = await ctx.db.query('appointmentSettings').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const availability = await ctx.db.query('appointmentAvailability').withIndex('by_business', q => q.eq('businessId', businessId)).first();
@@ -23,7 +24,7 @@ export const cleanSmokeBusiness = internalMutation({
     const importKeys = await ctx.db.query('customerImportKeys').withIndex('by_business_reference', q => q.eq('businessId', businessId)).first();
     const forms = await ctx.db.query('inquiryForms').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const submissions = await ctx.db.query('inquirySubmissions').withIndex('by_business_form', q => q.eq('businessId', businessId)).first();
-    if (customers || products || appointments || services || appointmentSettings || availability || media || imports || importKeys || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
+    if (customers || products || staff || appointments || services || appointmentSettings || availability || media || imports || importKeys || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
     for (const table of ['websites', 'hostnames', 'capabilitySetups'] as const) {
       for (const row of await ctx.db.query(table).withIndex('by_business', q => q.eq('businessId', businessId)).collect()) await ctx.db.delete(row._id);
     }
