@@ -37,7 +37,7 @@ function Catalog({ businessId }: { businessId: Id<'businesses'> }) {
     <Link href={`/dashboard/${businessId}`}>Back to business</Link><h1>Products</h1>
     <p>Prepare your online assortment. Photos and listings do not allocate stock. Open a saved product to maintain its online allocation.</p>
     <p>Published listings appear when merchandise sales are published on your website.</p>
-    <button onClick={() => setSelected('new')}>New product</button>
+    <div className="actions"><button onClick={() => setSelected('new')}>New product</button><Link href={`/dashboard/${businessId}/products/import`}>Import spreadsheet</Link></div>
     <AssortmentPhotoUpload businessId={businessId} mediaBase={website.mediaBase} />
     <AssortmentTools businessId={businessId} mediaBase={website.mediaBase} products={results} />
     <section aria-label="Product drafts"><h2>Your assortment</h2>
@@ -107,6 +107,7 @@ function ProductEditor({ businessId, mediaBase, initial, onSaved }: { businessId
 
   return <section className="card" aria-label="Product editor">
     <h2>{initial ? 'Edit product' : 'New product draft'}</h2>
+    {initial && <p className="customer-notes">Product ID for spreadsheet matching: {initial.productId}</p>}
     <form onSubmit={submit} onChange={() => setDirty(true)}><fieldset disabled={busy}>
       <legend>Product details</legend>
       <label htmlFor="product-name">Product name</label><input id="product-name" value={name} onChange={e => setName(e.target.value)} maxLength={120} />
@@ -122,6 +123,7 @@ function ProductEditor({ businessId, mediaBase, initial, onSaved }: { businessId
       <h3>Size and color variants</h3><p>Leave an override empty to use the shared price. No stock is created by adding a variant.</p>
       {variants.map((v, i) => <fieldset key={v.id ?? i}>
         <legend>Variant {i + 1}</legend>
+        {v.id && <p className="customer-notes">Variant ID for spreadsheet matching: {v.id}</p>}
         <label htmlFor={`size-${i}`}>Size</label><input id={`size-${i}`} value={v.size} onChange={e => updateVariant(i, 'size', e.target.value)} maxLength={80} />
         <label htmlFor={`color-${i}`}>Color</label><input id={`color-${i}`} value={v.color} onChange={e => updateVariant(i, 'color', e.target.value)} maxLength={80} />
         <label htmlFor={`override-${i}`}>Price override (INR)</label><input id={`override-${i}`} inputMode="decimal" value={v.price} onChange={e => updateVariant(i, 'price', e.target.value)} />

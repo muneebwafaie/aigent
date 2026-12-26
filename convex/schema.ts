@@ -5,6 +5,7 @@ import { capabilitiesValidator } from './lib/capabilities';
 import { productDraftValidator, publishedProductValidator } from './lib/productContent';
 import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSchema';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
+import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
 
 import { orders, orderSettings } from './lib/orderSchema';
 
@@ -12,6 +13,7 @@ import { settingsFields, serviceValidator } from './lib/appointmentRules';
 import { blockFields } from './lib/appointmentBlocks';
 
 export default defineSchema({
+  assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
   orders, orderSettings,
   inquiryForms, inquirySubmissions,

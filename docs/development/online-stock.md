@@ -16,7 +16,7 @@ Every adjustment carries the owner's observed balance revision and an operation 
 
 ## Extension contract
 
-Future reviewed import allocations must call the same set-allocation boundary, carrying the revision captured by import review and a stable per-row operation ID. Reimporting a quantity means setting a reviewed allocation, never automatically adding it. A changed balance invalidates the preview and needs review again. General draft saves remain independent of stock.
+[Reviewed assortment imports](assortment-import.md) call the same set-allocation boundary, carrying the revision captured by import review and a stable per-row operation ID. Reimporting a quantity means setting a reviewed allocation, never automatically adding it. A changed balance invalidates the preview and needs review again. General draft saves remain independent of stock.
 
 Future #16 order acceptance must extend this boundary in the same mutation as the order transition, check available quantities for every line, increase committed quantity and append accepted-sale movements atomically. Pending requests and WhatsApp navigation create no commitment. Accepted quantity remains protected through fulfillment; a later explicit order transition may consume allocation and commitment together. Do not clear commitments just because an import, draft edit, correction, payment update or notification occurs. Cancellation and explicit sellable-return restocking will need their own idempotent transitions and movement reasons; a refund alone never restocks. These transaction workflows are not implemented by #13, and no synthetic orders exist solely to exercise a future API.
 
