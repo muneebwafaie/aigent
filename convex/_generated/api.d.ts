@@ -9,8 +9,12 @@
  */
 
 import type * as customers from "../customers.js";
+import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_hostname from "../lib/hostname.js";
+import type * as lib_mediaAccess from "../lib/mediaAccess.js";
+import type * as lib_siteContent from "../lib/siteContent.js";
+import type * as media from "../media.js";
 import type * as operators from "../operators.js";
 import type * as sites from "../sites.js";
 import type * as workspaces from "../workspaces.js";
@@ -23,8 +27,12 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   customers: typeof customers;
+  http: typeof http;
   "lib/access": typeof lib_access;
   "lib/hostname": typeof lib_hostname;
+  "lib/mediaAccess": typeof lib_mediaAccess;
+  "lib/siteContent": typeof lib_siteContent;
+  media: typeof media;
   operators: typeof operators;
   sites: typeof sites;
   workspaces: typeof workspaces;

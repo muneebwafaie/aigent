@@ -1,6 +1,6 @@
 # Storefront publication (#6)
 
-An owner can reserve a platform website address, save a minimal website draft, preview the saved draft privately, and publish it from the dashboard. The public website shows a title, description and contact details. Saving another draft leaves the last publication live until the owner publishes again. Full section editing and template switching remain #9/#10.
+An owner can reserve a platform website address, save a minimal website draft, preview the saved draft privately, and publish it from the dashboard. The public website shows a title, description and contact details. Saving another draft leaves the last publication live until the owner publishes again. Branding, section editing and real image uploads are documented in [website editor](website-editor.md). Template switching remains #10.
 
 ## Local configuration
 

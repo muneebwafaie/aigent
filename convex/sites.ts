@@ -2,6 +2,8 @@ import { query, mutation, env, type QueryCtx } from './_generated/server';
 import { ConvexError, v } from 'convex/values';
 import { requireOwner } from './lib/access';
 import { normalizeHostname } from './lib/hostname';
+import { designValidator, validateDesign } from './lib/siteContent';
+import { validateWebsiteMedia } from './lib/mediaAccess';
 
 const reservedLabels = new Set(['dashboard', 'login', 'sign-in', 'sign-up', 'auth', 'admin', 'app', 'www', 'api']);
 
@@ -24,7 +26,7 @@ async function registeredSite(ctx: QueryCtx, hostname: string) {
   const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', entry.businessId)).unique();
   if (!website?.published) return null;
   // Explicit public projection: draft, owner membership and business metadata stay private.
-  return { businessId: entry.businessId, hostname, ...website.published };
+  return { businessId: entry.businessId, hostname, ...website.published, mediaBase: env.CONVEX_SITE_URL };
 }
 
 export const getDraft = query({
@@ -36,7 +38,7 @@ export const getDraft = query({
     return {
       draft: website?.draft ?? { title: business.name, description: '', contact: '' },
       saved: !!website, hostname: address?.hostname ?? null, suffix: platformSuffix(),
-      publishedAt: website?.publishedAt ?? null,
+      publishedAt: website?.publishedAt ?? null, mediaBase: env.CONVEX_SITE_URL,
     };
   },
 });
@@ -68,6 +70,7 @@ export const publish = mutation({
     const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     const address = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     if (!website || !address) throw new ConvexError('Save a website address and draft before publishing.');
+    await validateWebsiteMedia(ctx, businessId, website.draft.design);
     await ctx.db.patch('websites', website._id, { published: website.draft, publishedAt: Date.now() });
   },
 });
@@ -92,7 +95,7 @@ export const published = query({
 });
 
 export const saveDraft = mutation({
-  args: { businessId: v.id('businesses'), title: v.string(), description: v.string(), contact: v.string() },
+  args: { businessId: v.id('businesses'), title: v.string(), description: v.string(), contact: v.string(), design: v.optional(designValidator) },
   handler: async (ctx, { businessId, ...input }) => {
     await requireOwner(ctx, businessId);
     const draft = { title: input.title.trim(), description: input.description.trim(), contact: input.contact.trim() };
@@ -100,7 +103,10 @@ export const saveDraft = mutation({
       throw new ConvexError('Use a title of 1–120 characters, a description up to 2,000 characters and contact details up to 500 characters.');
     }
     const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
-    if (website) await ctx.db.patch('websites', website._id, { draft });
-    else await ctx.db.insert('websites', { businessId, draft });
+    const design = input.design ? validateDesign(input.design) : website?.draft.design;
+    await validateWebsiteMedia(ctx, businessId, design);
+    const content = design ? { ...draft, design } : draft;
+    if (website) await ctx.db.patch('websites', website._id, { draft: content });
+    else await ctx.db.insert('websites', { businessId, draft: content });
   },
 });
