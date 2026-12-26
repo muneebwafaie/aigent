@@ -77,3 +77,9 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .online-stock { min-width:0; overflow-wrap:anywhere; }
 .online-stock select { width:100%; }
 .online-stock ol { padding-left:1.4rem; }
+.appointment-hours { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; align-items:center; border-bottom:1px solid var(--border); padding-bottom:1rem; }
+.appointment-hours input { min-width:0; }
+#appointment-management h4 { font-size:1.2rem; }
+#appointment-management h5 { font-size:1.1rem; margin:.5rem 0; }
+@media(max-width:600px) { .appointment-hours { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; } .appointment-hours .capability-choice { grid-column:1/-1; } }
+.appointment-booking .card, .appointment-confirmation { color:var(--ink); }

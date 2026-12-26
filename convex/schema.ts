@@ -6,6 +6,8 @@ import { productDraftValidator, publishedProductValidator } from './lib/productC
 import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSchema';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
+import { settingsFields, serviceValidator } from './lib/appointmentRules';
+
 export default defineSchema({
   onlineStockBalances, onlineStockMovements,
   inquiryForms, inquirySubmissions,
@@ -21,6 +23,16 @@ export default defineSchema({
     businessId: v.id('businesses'), productId: v.id('products'),
     size: v.string(), color: v.string(), priceOverridePaise: v.optional(v.number()),
   }).index('by_product', ['productId']),
+  appointmentSettings: defineTable({ businessId: v.id('businesses'), model: v.literal('capacity'), ...settingsFields }).index('by_business', ['businessId']),
+  appointmentServices: defineTable({ businessId: v.id('businesses'), draft: serviceValidator, published: v.optional(serviceValidator), isPublished: v.boolean() })
+    .index('by_business', ['businessId']).index('by_publication', ['businessId', 'isPublished']),
+  appointments: defineTable({
+    businessId: v.id('businesses'), serviceId: v.id('appointmentServices'), source: v.literal('website'), status: v.literal('confirmed'),
+    businessName: v.string(), businessContact: v.string(), serviceName: v.string(), serviceDescription: v.string(),
+    durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
+    startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),
+    visitorName: v.string(), phone: v.string(), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
+  }).index('by_business_start', ['businessId', 'startsAt']),
   media: defineTable({
     businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),
   }).index('by_business', ['businessId']),

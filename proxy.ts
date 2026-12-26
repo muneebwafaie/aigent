@@ -14,9 +14,10 @@ const withClerk = clerkMiddleware(async (auth, request) => {
 }, () => ({ authorizedParties: [ownerOrigin().origin] }));
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
-  if (request.nextUrl.pathname === '/') {
+  if ((request.nextUrl.pathname === '/' || request.nextUrl.pathname === '/appointment')) {
     const response = NextResponse.next();
     response.headers.set('Cache-Control', 'private, no-store');
+    if (request.nextUrl.pathname === '/appointment') response.headers.set('Referrer-Policy', 'no-referrer');
     return response;
   }
   // Host is the ingress authority. Forwarded host and browser business headers grant no access.
@@ -30,4 +31,4 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   return response;
 }
 
-export const config = { matcher: ['/', '/dashboard/:path*', '/sign-in/:path*', '/sign-up/:path*', '/__clerk/:path*'] };
+export const config = { matcher: ['/', '/appointment', '/dashboard/:path*', '/sign-in/:path*', '/sign-up/:path*', '/__clerk/:path*'] };

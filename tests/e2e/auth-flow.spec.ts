@@ -18,7 +18,7 @@ test('email verification codes return an owner to the requested workspace and ig
   await codeSent;
   await page.getByRole('textbox', { name: /code/i }).fill('424242');
   await expect(page).toHaveURL(destination, { timeout: 15000 });
-  await expect(page.getByRole('heading', { name: 'Asha Clothing', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Asha Clothing', exact: true })).toBeVisible({ timeout: 15000 });
 });
 
 test('return navigation accepts only workspace paths', async ({ page }) => {

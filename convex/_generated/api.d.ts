@@ -8,12 +8,16 @@
  * @module
  */
 
+import type * as appointmentLinks from "../appointmentLinks.js";
+import type * as appointments from "../appointments.js";
 import type * as capabilities from "../capabilities.js";
 import type * as customerImports from "../customerImports.js";
 import type * as customers from "../customers.js";
 import type * as forms from "../forms.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
+import type * as lib_appointmentClock from "../lib/appointmentClock.js";
+import type * as lib_appointmentRules from "../lib/appointmentRules.js";
 import type * as lib_capabilities from "../lib/capabilities.js";
 import type * as lib_capabilitySetup from "../lib/capabilitySetup.js";
 import type * as lib_catalogAccess from "../lib/catalogAccess.js";
@@ -42,12 +46,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  appointmentLinks: typeof appointmentLinks;
+  appointments: typeof appointments;
   capabilities: typeof capabilities;
   customerImports: typeof customerImports;
   customers: typeof customers;
   forms: typeof forms;
   http: typeof http;
   "lib/access": typeof lib_access;
+  "lib/appointmentClock": typeof lib_appointmentClock;
+  "lib/appointmentRules": typeof lib_appointmentRules;
   "lib/capabilities": typeof lib_capabilities;
   "lib/capabilitySetup": typeof lib_capabilitySetup;
   "lib/catalogAccess": typeof lib_catalogAccess;
