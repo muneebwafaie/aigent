@@ -27,6 +27,7 @@ import type * as lib_siteContent from "../lib/siteContent.js";
 import type * as lib_siteTemplates from "../lib/siteTemplates.js";
 import type * as media from "../media.js";
 import type * as operators from "../operators.js";
+import type * as previewReview from "../previewReview.js";
 import type * as products from "../products.js";
 import type * as sites from "../sites.js";
 import type * as workspaces from "../workspaces.js";
@@ -57,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   "lib/siteTemplates": typeof lib_siteTemplates;
   media: typeof media;
   operators: typeof operators;
+  previewReview: typeof previewReview;
   products: typeof products;
   sites: typeof sites;
   workspaces: typeof workspaces;
