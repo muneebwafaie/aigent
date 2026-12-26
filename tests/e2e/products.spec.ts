@@ -93,7 +93,7 @@ test('grouped real photos stay private until reviewed publication and mobile vis
   await client.mutation(api.capabilities.save, { businessId, capabilities: { commerce: true, appointments: false, forms: false } });
   const review = await client.mutation(api.capabilities.preview, { businessId });
   await client.mutation(api.capabilities.approve, { businessId, revision: review.revision });
-  await client.mutation(api.sites.saveDraft, { businessId, title: 'Linen collection', description: 'Everyday clothing', contact: 'Visit our Pune shop.' });
+  await client.mutation(api.sites.saveDraft, { businessId, title: 'Linen collection', description: 'Everyday clothing', contact: 'Visit our Pune shop.', design: { templateId: 'studio', brandName: '', accentColor: '#163b32', backgroundColor: '#163b32', textColor: '#ffffff', font: 'sans', sections: [] } });
   await client.mutation(api.sites.saveHostname, { businessId, hostname: 'catalog-photos.localhost' });
   await client.mutation(api.sites.publish, { businessId });
   await page.goto(`/dashboard/${businessId}`);
@@ -151,6 +151,8 @@ test('grouped real photos stay private until reviewed publication and mobile vis
     await expect(page.getByText('Product published.', { exact: true })).toBeVisible();
     const product = storefront.getByRole('article', { name: 'Pune linen shirt', exact: true });
     await expect(product.getByText('Soft linen with coconut buttons.', { exact: true })).toBeVisible();
+    await expect(product.getByRole('heading', { name: 'Pune linen shirt', exact: true })).toHaveCSS('color', 'rgb(22, 59, 50)');
+    await expect(product.getByLabel('Size and color', { exact: true })).toHaveCSS('color', 'rgb(22, 59, 50)');
     await expect(product.getByRole('img')).toHaveCount(2);
     await expect.poll(() => product.getByRole('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
     await product.getByLabel('Size and color', { exact: true }).selectOption({ label: 'L · Blue' });
