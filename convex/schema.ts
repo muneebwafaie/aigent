@@ -2,10 +2,23 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { contentValidator } from './lib/siteContent';
 import { capabilitiesValidator } from './lib/capabilities';
+import { productDraftValidator, publishedProductValidator } from './lib/productContent';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
 export default defineSchema({
   inquiryForms, inquirySubmissions,
+  products: defineTable({
+    businessId: v.id('businesses'), draft: productDraftValidator,
+    revision: v.number(), reviewedRevision: v.optional(v.number()), updatedAt: v.number(),
+    isPublished: v.boolean(), published: v.optional(publishedProductValidator), publishedRevision: v.optional(v.number()),
+  }).index('by_business', ['businessId']).index('by_business_published', ['businessId', 'isPublished']),
+  productPhotoReferences: defineTable({
+    businessId: v.id('businesses'), productId: v.id('products'), mediaId: v.id('media'),
+  }).index('by_product', ['productId']).index('by_business_media', ['businessId', 'mediaId']),
+  productVariants: defineTable({
+    businessId: v.id('businesses'), productId: v.id('products'),
+    size: v.string(), color: v.string(), priceOverridePaise: v.optional(v.number()),
+  }).index('by_product', ['productId']),
   media: defineTable({
     businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),
   }).index('by_business', ['businessId']),

@@ -83,14 +83,14 @@ test('support-prepared capability changes require private owner preview and appr
     await expect(client.mutation(makeFunctionReference<'mutation'>('capabilities:approve'), { businessId, revision: stale.revision })).rejects.toThrow(/Preview the current capability draft/);
     await expect(client.mutation(api.sites.publish, { businessId })).rejects.toThrow(/Preview and approve the current capability draft/);
     expect((await publicSite())?.capabilities).toEqual({ commerce: false, appointments: true, forms: true });
-    await expect(storefront.getByText('Online ordering is not available yet. Please contact the business directly.', { exact: true })).toHaveCount(0);
+    await expect(storefront.getByRole('region', { name: 'Products', exact: true })).toHaveCount(0);
     await page.reload();
     await expect(setup.getByText('A revised private proposal.', { exact: true })).toBeVisible();
     await setup.getByRole('button', { name: 'Preview capability draft' }).click();
     await expect(preview.getByText('Merchandise sales · selected', { exact: true })).toBeVisible();
     await setup.getByRole('button', { name: 'Approve capability draft' }).click();
     await website.getByRole('button', { name: 'Publish website', exact: true }).click();
-    await expect(storefront.getByText('Online ordering is not available yet. Please contact the business directly.', { exact: true })).toBeVisible();
+    await expect(storefront.getByRole('region', { name: 'Products', exact: true })).toBeVisible();
     await expect(storefront.getByText('Online booking is not available yet. Please contact the business directly.', { exact: true })).toHaveCount(0);
   } finally {
     await client.mutation(api.capabilities.save, { businessId, capabilities: { commerce: false, appointments: false, forms: false }, skip: true });

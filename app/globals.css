@@ -66,5 +66,10 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 [aria-invalid="true"] { border-color:#9b2921; }
 .customer-import-row { overflow-wrap:anywhere; }
 .customer-import-decision { width:100%; max-width:620px; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; color:var(--ink); background:white; }
+.product-photos { display:flex; flex-wrap:wrap; gap:1rem; margin:1rem 0; }
+.product-photos > div { min-width:0; max-width:100%; }
+.product-photos img { display:block; width:100%; max-width:240px; height:180px; object-fit:contain; }
+.product-card { min-width:0; overflow-wrap:anywhere; color:var(--ink); }
+.product-card select { max-width:100%; width:100%; padding:.8rem; font:inherit; background:white; color:inherit; border:1px solid var(--border); border-radius:6px; }
 
 .inquiry-visitor, .inquiry-confirmation { color:var(--ink); }

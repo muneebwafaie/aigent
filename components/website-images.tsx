@@ -31,7 +31,7 @@ export function PrivateImage({ businessId, mediaId, mediaBase, alt, className }:
   return <img className={className} src={src} alt={alt} decoding="async" />;
 }
 
-export function ImageUpload({ businessId, mediaBase, label, mediaId, onChange, onBusy }: { businessId: Id<'businesses'>; mediaBase: string; label: 'Brand image' | 'Section image'; mediaId?: Id<'media'>; onChange: (id?: Id<'media'>) => void; onBusy: (busy: boolean) => void }) {
+export function ImageUpload({ businessId, mediaBase, label, mediaId, onChange, onBusy }: { businessId: Id<'businesses'>; mediaBase: string; label: 'Brand image' | 'Section image' | 'Product photo'; mediaId?: Id<'media'>; onChange: (id?: Id<'media'>) => void; onBusy: (busy: boolean) => void }) {
   const { getToken } = useAuth();
   const id = useId();
   const [busy, setBusy] = useState(false);
