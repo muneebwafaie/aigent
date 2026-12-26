@@ -22,6 +22,7 @@ import type * as lib_inquiryFormSchema from "../lib/inquiryFormSchema.js";
 import type * as lib_inquiryPublication from "../lib/inquiryPublication.js";
 import type * as lib_mediaAccess from "../lib/mediaAccess.js";
 import type * as lib_siteContent from "../lib/siteContent.js";
+import type * as lib_siteTemplates from "../lib/siteTemplates.js";
 import type * as media from "../media.js";
 import type * as operators from "../operators.js";
 import type * as sites from "../sites.js";
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   "lib/inquiryPublication": typeof lib_inquiryPublication;
   "lib/mediaAccess": typeof lib_mediaAccess;
   "lib/siteContent": typeof lib_siteContent;
+  "lib/siteTemplates": typeof lib_siteTemplates;
   media: typeof media;
   operators: typeof operators;
   sites: typeof sites;

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Id } from '@/convex/_generated/dataModel';
 import { ImageUpload } from './website-images';
+import { WebsiteTemplatePicker } from './website-template-picker';
 import { defaultDesign, type WebsiteContent, type WebsiteSection } from '@/convex/lib/siteContent';
 
 export function WebsiteEditor({ draft, saving, onDirty, onSave, businessId, mediaBase, onBusy }: { draft: WebsiteContent; saving: boolean; onDirty: () => void; onSave: (content: WebsiteContent) => Promise<void>; businessId: Id<'businesses'>; mediaBase: string; onBusy: (busy: boolean) => void }) {
@@ -24,6 +25,7 @@ export function WebsiteEditor({ draft, saving, onDirty, onSave, businessId, medi
   return <form onSubmit={event => { event.preventDefault(); void onSave({ ...content, design }); }} onChange={onDirty}>
     <fieldset disabled={saving || uploading} className="editor-fields">
       <legend>Branding and content</legend>
+      <WebsiteTemplatePicker design={design} onChange={templateId => appearance({ templateId })} />
       <label htmlFor="website-title">Website title</label>
       <input id="website-title" value={content.title} onChange={event => change({ title: event.target.value })} maxLength={120} required />
       <label htmlFor="website-description">Website description</label>

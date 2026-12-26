@@ -7,6 +7,7 @@ import { validateWebsiteMedia } from './lib/mediaAccess';
 import { capabilitySetup, publishCapabilityDraft } from './lib/capabilitySetup';
 import { noCapabilities } from './lib/capabilities';
 import { publishFormDrafts } from './lib/inquiryPublication';
+import { siteTemplate, templatePublicationAllowed } from './lib/siteTemplates';
 
 const reservedLabels = new Set(['dashboard', 'login', 'sign-in', 'sign-up', 'auth', 'admin', 'app', 'www', 'api']);
 
@@ -43,6 +44,7 @@ export const getDraft = query({
       draft: website?.draft ?? { title: business.name, description: '', contact: '' },
       saved: !!website, hostname: address?.hostname ?? null, suffix: platformSuffix(),
       publishedAt: website?.publishedAt ?? null, mediaBase: env.CONVEX_SITE_URL,
+      templateEligible: templatePublicationAllowed(website?.draft.design?.templateId, business.tier),
     };
   },
 });
@@ -70,10 +72,13 @@ export const saveHostname = mutation({
 export const publish = mutation({
   args: { businessId: v.id('businesses') },
   handler: async (ctx, { businessId }) => {
-    await requireOwner(ctx, businessId);
+    const business = await requireOwner(ctx, businessId);
     const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     const address = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     if (!website || !address) throw new ConvexError('Save a website address and draft before publishing.');
+    if (!templatePublicationAllowed(website.draft.design?.templateId, business.tier)) {
+      throw new ConvexError(`${siteTemplate(website.draft.design?.templateId).name} is not included with Basic. Choose an included template to publish.`);
+    }
     await validateWebsiteMedia(ctx, businessId, website.draft.design);
     await publishCapabilityDraft(ctx, businessId);
     await publishFormDrafts(ctx, businessId);
