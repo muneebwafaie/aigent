@@ -1,8 +1,10 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { capabilitiesValidator } from './lib/capabilities';
+import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
 export default defineSchema({
+  inquiryForms, inquirySubmissions,
   capabilitySetups: defineTable({
     businessId: v.id('businesses'), draft: capabilitiesValidator,
     skipped: v.boolean(), revision: v.number(),

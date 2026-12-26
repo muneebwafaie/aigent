@@ -1,0 +1,23 @@
+# Inquiry forms (#26)
+
+The approved verification seam is the real owner application and anonymous published storefront, backed by isolated local Convex data. Direct calls to those public Convex operations additionally exercise hostile inputs and authorization independently of page protection. The existing Clerk development instance and shared `flock /tmp/aigent-local-e2e.lock` test wrapper remain the only test target.
+
+## Publication and response meaning
+
+Forms belong to a stable business ID. Owners prepare separate saved drafts of form titles, descriptions, and text, single-choice or date fields. Every field has a stable ID and an independent required flag. Saving a draft does not change the live website. The existing website publication action copies saved form definitions into their live versions in the same transaction as the owner-approved capability choices and website content. Only published sites with the published forms capability enabled expose forms or accept inquiries; choosing a capability in a draft does not enable visitor actions.
+
+Each inquiry stores the form definition and answers used when it was submitted. Changing labels, choices, required flags, removing fields or changing the form title later cannot reinterpret previous responses. Submissions from a replaced live revision are rejected with instructions to use the updated form, rather than silently validating against a different definition.
+
+Dates collect information only. Submitting a date neither books an appointment nor creates an order or stock/capacity commitment. The visitor sees this distinction beside the form and in its on-screen confirmation. Visitors need no account, email or phone unless the owner adds a suitable text field. There is no public submission lookup or private management link for inquiries; response review is exclusively for the owning business.
+
+## Boundaries
+
+Every private list, definition read/save and response list/detail operation independently checks current active owner membership in Convex. Referenced forms and responses must belong to that authorized business, and a response detail must belong to the referenced form. Public calls carry both the storefront's registered hostname and business ID. A mismatched hostname, business, form or live revision cannot redirect a submission into another context. Public projections contain only published definitions, never drafts, private responses or membership metadata.
+
+The backend validates definitions and visitor answers, including required whitespace-only text, lengths, exact choice membership, real calendar dates, duplicate answer IDs and unknown fields. Limits keep definition reads bounded: up to 20 forms per business, 20 fields per form and 20 choices per choice field; titles and labels up to 120 characters, descriptions and text answers up to 2,000, and choice labels up to 120. Owner response lists paginate newest first.
+
+Conditional logic, calculations, files, visitor registration, delivery integrations and automatic customer identity matching are outside this slice. Appointment/commerce behavior is exercised only where those workflows actually exist; no invented appointment table or placeholder operation is evidence of booking isolation.
+
+## Verification
+
+Focused red/green and the final integrated evidence are recorded below when completed. All end-to-end commands use the shared lock; production-mode checks still use isolated local Convex and the approved Clerk development instance.
