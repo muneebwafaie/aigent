@@ -8,6 +8,7 @@ import type { Id } from '@/convex/_generated/dataModel';
 
 export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<'businesses'>; storefrontOrigin?: { protocol: string; port: string } }) {
   const website = useQuery(api.sites.getDraft, { businessId });
+  const capabilities = useQuery(api.capabilities.get, { businessId });
   const saveDraft = useMutation(api.sites.saveDraft);
   const saveHostname = useMutation(api.sites.saveHostname);
   const publish = useMutation(api.sites.publish);
@@ -17,7 +18,7 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
   const [dirty, setDirty] = useState(false);
   const [addressMessage, setAddressMessage] = useState('');
   const [addressSaving, setAddressSaving] = useState(false);
-  if (!website) return <p>Loading website…</p>;
+  if (!website || !capabilities) return <p>Loading website…</p>;
   const { draft } = website;
 
   function failure(error: unknown) {
@@ -79,7 +80,8 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
       <div className="actions"><button disabled={saving}>{saving ? 'Saving…' : 'Save draft'}</button><button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button></div>
     </form>
     <p>Publication uses your saved draft. Save any changes before publishing.</p>
-    <button disabled={saving || addressSaving || dirty || !website.saved || !website.hostname} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
+    {!capabilities.approved && <p><a href="#business-capabilities">Preview and approve your capability choices</a> before publishing.</p>}
+    <button disabled={saving || addressSaving || dirty || !website.saved || !website.hostname || !capabilities.approved} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
     <p aria-live="polite">{message}</p>
     {preview && <section className="card site-content" aria-label="Draft preview"><div className="eyebrow">Private · saved draft preview</div><h2>{draft.title}</h2><p>{draft.description}</p><p>{draft.contact}</p></section>}
   </section>;

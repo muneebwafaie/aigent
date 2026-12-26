@@ -107,6 +107,7 @@ try {
   // Bootstrap a fresh loopback backend before installing its required typed auth environment.
   // Only this generated fixture's env file is read; developer Convex state is never selected.
   await mkdir(join(fixture, 'convex'));
+  await cp(join(root, 'convex/lib'), join(fixture, 'convex/lib'), { recursive: true });
   await cp(join(root, 'convex/schema.ts'), join(fixture, 'convex/schema.ts'));
   await cp(join(root, 'package.json'), join(fixture, 'package.json'));
   await symlink(join(root, 'node_modules'), join(fixture, 'node_modules'), 'dir');

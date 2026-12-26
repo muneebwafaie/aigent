@@ -119,6 +119,8 @@ For a delivery smoke test, use an inbox the tester controls without the `+clerk_
 
 The local hostname registry and publication workflow are documented in [storefront publication](storefront-publication.md). Deployment, production auth credentials/callbacks, actual platform domains/DNS and hosted acceptance remain #7. No production resources were created and no DNS was changed.
 
+Independent capability choices, skippable setup and owner review of internal pilot preparation are documented in [capability setup](capability-onboarding.md).
+
 ## References
 
 Checked on 2026-12-25: [Clerk Next.js quickstart](https://clerk.com/docs/nextjs/getting-started/quickstart), [Clerk sign-in options](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options), [Convex and Clerk](https://docs.convex.dev/auth/clerk), [Clerk Playwright helpers](https://clerk.com/docs/guides/development/testing/playwright/test-helpers), [Clerk test email codes](https://clerk.com/docs/guides/development/testing/test-emails-and-phones), and [Google account recovery](https://support.google.com/accounts/answer/7682439). Implementation also follows the installed Next.js and Convex guides shipped with the lockfile versions.

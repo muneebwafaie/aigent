@@ -34,3 +34,5 @@ textarea { display:block; width:100%; max-width:520px; padding:.8rem; border:1px
 dd { margin:0 0 1rem; overflow-wrap:anywhere; }
 dt { font-weight:600; }
 .status { font-size:.85rem; padding:.2rem .7rem; background:#e7efe4; border-radius:20px; }
+.capability-choice { display:flex; gap:.75rem; align-items:center; }
+.capability-choice input { width:1.2rem; height:1.2rem; margin:0; flex:none; }
