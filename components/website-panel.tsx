@@ -5,6 +5,10 @@ import { useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
+import type { WebsiteContent as Content } from '@/convex/lib/siteContent';
+import { WebsiteEditor } from './website-editor';
+import { WebsiteContent } from './website-content';
+import { PrivateImage } from './website-images';
 
 export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<'businesses'>; storefrontOrigin?: { protocol: string; port: string } }) {
   const website = useQuery(api.sites.getDraft, { businessId });
@@ -12,6 +16,8 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
   const saveDraft = useMutation(api.sites.saveDraft);
   const saveHostname = useMutation(api.sites.saveHostname);
   const publish = useMutation(api.sites.publish);
+  const [uploading, setUploading] = useState(false);
+  const [previewWidth, setPreviewWidth] = useState('desktop');
   const [preview, setPreview] = useState(false);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
@@ -45,12 +51,10 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
     finally { setSaving(false); }
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function save(content: Content) {
     setSaving(true); setMessage('');
     try {
-      await saveDraft({ businessId, title: String(form.get('title')), description: String(form.get('description')), contact: String(form.get('contact')) });
+      await saveDraft({ businessId, ...content });
       setDirty(false);
       setMessage('Draft saved. Your live website has not changed.');
     } catch (error) {
@@ -70,19 +74,12 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
       <p aria-live="polite">{addressMessage}</p>
     </form>
     {website.hostname && website.publishedAt && <p><a href={`${storefrontOrigin?.protocol ?? 'https:'}//${website.hostname}${storefrontOrigin?.port ? `:${storefrontOrigin.port}` : ''}/`} target="_blank" rel="noreferrer">Open published website</a></p>}
-    <form onSubmit={save} onChange={() => setDirty(true)} key={JSON.stringify(draft)}>
-      <label htmlFor="website-title">Website title</label>
-      <input id="website-title" name="title" defaultValue={draft.title} maxLength={120} required />
-      <label htmlFor="website-description">Website description</label>
-      <textarea id="website-description" name="description" defaultValue={draft.description} maxLength={2000} rows={5} />
-      <label htmlFor="website-contact">Contact details</label>
-      <textarea id="website-contact" name="contact" defaultValue={draft.contact} maxLength={500} rows={3} />
-      <div className="actions"><button disabled={saving}>{saving ? 'Saving…' : 'Save draft'}</button><button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button></div>
-    </form>
+    <WebsiteEditor businessId={businessId} mediaBase={website.mediaBase} onBusy={setUploading} key={JSON.stringify(draft)} draft={draft} saving={saving} onDirty={() => setDirty(true)} onSave={save} />
+    <div className="actions"><button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button></div>
     <p>Publication uses your saved draft. Save any changes before publishing.</p>
     {!capabilities.approved && <p><a href="#business-capabilities">Preview and approve your capability choices</a> before publishing.</p>}
-    <button disabled={saving || addressSaving || dirty || !website.saved || !website.hostname || !capabilities.approved} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
+    <button disabled={saving || uploading || addressSaving || dirty || !website.saved || !website.hostname || !capabilities.approved} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
     <p aria-live="polite">{message}</p>
-    {preview && <section className="card site-content" aria-label="Draft preview"><div className="eyebrow">Private · saved draft preview</div><h2>{draft.title}</h2><p>{draft.description}</p><p>{draft.contact}</p></section>}
+    {preview && <section className="card site-content" aria-label="Draft preview"><div className="eyebrow">Private · saved draft preview</div><label htmlFor="preview-width">Preview width</label><select id="preview-width" value={previewWidth} onChange={event => setPreviewWidth(event.target.value)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select><div className={previewWidth === 'phone' ? 'phone-preview' : ''}><WebsiteContent content={draft} image={(id, alt, className) => <PrivateImage key={id} businessId={businessId} mediaBase={website.mediaBase} mediaId={id} alt={alt} className={className} />} /></div></section>}
   </section>;
 }

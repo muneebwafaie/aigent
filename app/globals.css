@@ -34,5 +34,25 @@ textarea { display:block; width:100%; max-width:520px; padding:.8rem; border:1px
 dd { margin:0 0 1rem; overflow-wrap:anywhere; }
 dt { font-weight:600; }
 .status { font-size:.85rem; padding:.2rem .7rem; background:#e7efe4; border-radius:20px; }
+select { display:block; max-width:100%; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; background:white; color:var(--ink); }
+.editor-fields { border:0; padding:0; min-width:0; }
+.editor-fields > legend { font-size:1.2rem; font-weight:600; margin:1rem 0; }
+.section-editor { border:1px solid var(--border); border-radius:8px; padding:1rem; margin:1.5rem 0; min-width:0; }
+.appearance-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+.appearance-fields input { width:100%; height:3rem; padding:.3rem; }
+.website-design { max-width:1120px; margin:auto; padding:clamp(1.5rem,5vw,4rem); border-radius:8px; overflow-wrap:anywhere; }
+main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
+.website-design p { color:inherit; }
+.website-design h1 { max-width:20ch; }
+.website-brand { color:var(--site-accent); }
+.website-section { margin:3rem 0; padding:1.5rem 0; }
+.website-section p { margin-inline:0; }
+.website-section[style*="center"] p { margin-inline:auto; }
+.website-section-callout { border:2px solid var(--site-accent); border-radius:12px; padding:clamp(1rem,4vw,2.5rem); }
+.editor-image { display:block; width:auto; max-width:min(100%,280px); max-height:180px; object-fit:contain; margin:1rem 0; }
+.website-logo { display:block; width:96px; max-width:100%; height:96px; object-fit:contain; margin-bottom:1.5rem; }
+.website-section-image { display:block; width:100%; aspect-ratio:4/3; max-height:520px; object-fit:cover; border-radius:10px; margin-bottom:1.5rem; }
+.phone-preview { width:390px; max-width:100%; margin:1.5rem auto; border:1px solid var(--border); border-radius:10px; }
+.phone-preview .website-design { padding:1.5rem; }
 .capability-choice { display:flex; gap:.75rem; align-items:center; }
 .capability-choice input { width:1.2rem; height:1.2rem; margin:0; flex:none; }

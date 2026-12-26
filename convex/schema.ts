@@ -1,8 +1,12 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
+import { contentValidator } from './lib/siteContent';
 import { capabilitiesValidator } from './lib/capabilities';
 
 export default defineSchema({
+  media: defineTable({
+    businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),
+  }).index('by_business', ['businessId']),
   capabilitySetups: defineTable({
     businessId: v.id('businesses'), draft: capabilitiesValidator,
     skipped: v.boolean(), revision: v.number(),
@@ -28,8 +32,8 @@ export default defineSchema({
   }).index('by_identity', ['identityId']).index('by_business_identity', ['businessId', 'identityId']),
   websites: defineTable({
     businessId: v.id('businesses'),
-    draft: v.object({ title: v.string(), description: v.string(), contact: v.string() }),
-    published: v.optional(v.object({ title: v.string(), description: v.string(), contact: v.string() })),
+    draft: contentValidator,
+    published: v.optional(contentValidator),
     publishedAt: v.optional(v.number()),
   }).index('by_business', ['businessId']),
   hostnames: defineTable({
