@@ -2,6 +2,11 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
 export default defineSchema({
+  customers: defineTable({
+    businessId: v.id('businesses'), name: v.string(), phone: v.string(),
+    email: v.string(), notes: v.string(), updatedAt: v.number(), searchText: v.string(),
+  }).index('by_business', ['businessId'])
+    .searchIndex('search_details', { searchField: 'searchText', filterFields: ['businessId'] }),
   businesses: defineTable({
     provisioningKey: v.string(), name: v.string(), tier: v.literal('basic'),
     pilotStatus: v.union(v.literal('active'), v.literal('paused')),
