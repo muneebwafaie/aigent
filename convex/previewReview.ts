@@ -16,7 +16,9 @@ export const cleanSmokeBusiness = internalMutation({
     const media = await ctx.db.query('media').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const imports = await ctx.db.query('customerImports').filter(q => q.eq(q.field('businessId'), businessId)).first();
     const importKeys = await ctx.db.query('customerImportKeys').withIndex('by_business_reference', q => q.eq('businessId', businessId)).first();
-    if (customers || media || imports || importKeys) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
+    const forms = await ctx.db.query('inquiryForms').withIndex('by_business', q => q.eq('businessId', businessId)).first();
+    const submissions = await ctx.db.query('inquirySubmissions').withIndex('by_business_form', q => q.eq('businessId', businessId)).first();
+    if (customers || media || imports || importKeys || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
     for (const table of ['websites', 'hostnames', 'capabilitySetups'] as const) {
       for (const row of await ctx.db.query(table).withIndex('by_business', q => q.eq('businessId', businessId)).collect()) await ctx.db.delete(row._id);
     }
