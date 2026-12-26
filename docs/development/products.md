@@ -6,6 +6,8 @@ Drafts may be incomplete. Publication requires a name, description, at least one
 
 Product preparation creates no stock quantity or movement. Online stock allocation and its history belong to #13; listing or uploading photos does not make merchandise available to buy. The mobile storefront lets anonymous visitors browse descriptions/photos, choose a size/color combination and see its resolved INR price. [Online allocation](online-stock.md) now supplies explicit reactive available quantity per published variant, initially zero; product publication still creates no stock and offers no purchase action.
 
+Batch photo grouping, regrouping between saved drafts, checked shared-field edits and assortment review/publication are described in [assortment preparation](assortment-preparation.md). They preserve the same product/variant identities, publication snapshots and media boundaries.
+
 ## Identity, drafts and publication
 
 Product and variant IDs are stable. An edit uses a revision to reject an older session's save instead of silently overwriting newer work. The editor keeps its loaded revision and unsaved input if another session writes. On a conflict, reload the page and reopen the listing before retrying. Variant records remain when removed from a draft so later transaction references can retain their identities. Draft membership comes from `products.draft.variantIds`; retained rows are not automatically active. Shopper options come from `products.published.variants`. Each supplied variant ID must belong to both the business and product being edited; owner authorization of the supplied business alone is insufficient.

@@ -31,6 +31,15 @@ export function PrivateImage({ businessId, mediaId, mediaBase, alt, className }:
   return <img className={className} src={src} alt={alt} decoding="async" />;
 }
 
+// Shared authenticated upload boundary for individual placements and assortment batches.
+export async function uploadBusinessImage(file: File, businessId: Id<'businesses'>, mediaBase: string, token: string | null): Promise<Id<'media'>> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 2 * 1024 * 1024) throw new Error('Choose a PNG, JPEG or WebP image up to 2 MB.');
+  if (!token) throw new Error('Sign in again to upload.');
+  const result = await fetch(`${mediaBase}/media/upload?businessId=${businessId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type }, body: file });
+  if (!result.ok) throw new Error(await result.text());
+  return (await result.json()).mediaId;
+}
+
 export function ImageUpload({ businessId, mediaBase, label, mediaId, onChange, onBusy }: { businessId: Id<'businesses'>; mediaBase: string; label: 'Brand image' | 'Section image' | 'Product photo'; mediaId?: Id<'media'>; onChange: (id?: Id<'media'>) => void; onBusy: (busy: boolean) => void }) {
   const { getToken } = useAuth();
   const id = useId();
@@ -44,10 +53,7 @@ export function ImageUpload({ businessId, mediaBase, label, mediaId, onChange, o
     setBusy(true); onBusy(true); setMessage('');
     try {
       const token = await getToken({ template: 'convex' });
-      if (!token) throw new Error('Sign in again to upload.');
-      const result = await fetch(`${mediaBase}/media/upload?businessId=${businessId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type }, body: file });
-      if (!result.ok) throw new Error(await result.text());
-      const { mediaId: uploaded } = await result.json();
+      const uploaded = await uploadBusinessImage(file, businessId, mediaBase, token);
       onChange(uploaded);
       setMessage('Image uploaded. Save draft to keep this placement.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to upload. Try again.'); }
