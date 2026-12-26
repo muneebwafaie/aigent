@@ -2,8 +2,10 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { contentValidator } from './lib/siteContent';
 import { capabilitiesValidator } from './lib/capabilities';
+import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
 export default defineSchema({
+  inquiryForms, inquirySubmissions,
   media: defineTable({
     businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),
   }).index('by_business', ['businessId']),
