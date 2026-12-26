@@ -183,7 +183,7 @@ export const reserve = internalMutation({
       businessName: context.title, businessContact: context.contact, serviceName: details.name, serviceDescription: details.description,
       durationMinutes: details.durationMinutes, afterBufferMinutes: details.afterBufferMinutes, pricePaise: details.pricePaise, timeZone: context.business.timeZone,
       visitorName, phone, startsAt, serviceEndsAt, protectedEndsAt, confirmedAt: now, tokenHash,
-      bookingPolicy: bookingPolicy(settings, context.business.timeZone) });
+      bookingPolicy: bookingPolicy(settings, context.business.timeZone, resource.person?.hours) });
   },
 });
 export const ownerList = query({

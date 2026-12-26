@@ -27,12 +27,13 @@ function Review(props: Reference) {
       <p className="status">{review.resourceConflict ? review.acknowledged ? 'Resource conflict remains · owner acknowledged' : 'Resource conflict · review required' : review.acknowledged ? 'Booked terms retained · review acknowledged' : 'Review required'}</p>
       <ul>{review.issues.map(issue => <li key={issue.kind}>{issue.severity === 'resource' && <strong>Resource conflict: </strong>}{issue.message}</li>)}</ul>
       <p>Keep the agreed service, price and full protected time. To change the appointment, reschedule or cancel it explicitly. Changing settings or acknowledging this review never moves, extends, cancels or releases a booking.</p>
-      {review.resourceConflict && <p>To clear the resource conflict, restore suitable hours or capacity, or deliberately reschedule or cancel the affected appointment. Acknowledgement records your plan while the conflict stays visible.</p>}
+      {review.resourceConflict && <p>To clear the resource conflict, restore suitable hours, capacity or the booked staff member's availability and eligibility, or deliberately reschedule or cancel the affected appointment. Acknowledgement records your plan while the conflict stays visible.</p>}
       {!review.acknowledged && <Acknowledge key={review.reviewKey} reference={props} review={review} />}
     </>}
     <details><summary>Booked admission policy</summary>{review.bookingPolicy ? <>
-      <p>Booked model: {review.bookingPolicy.model} · Booked capacity: {review.bookingPolicy.capacity} · Booked time zone: {review.bookingPolicy.timeZone}</p>
+      <p>{`Booked model: ${review.bookingPolicy.model}${review.bookingPolicy.model === 'capacity' ? ` · Booked capacity: ${review.bookingPolicy.capacity}` : ''} · Booked time zone: ${review.bookingPolicy.timeZone}`}</p>
       <ul>{review.bookingPolicy.hours.map((hours, i) => <li key={i}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}: {hours.closed ? 'Closed' : `${clock(hours.open)}–${clock(hours.close)}`}</li>)}</ul>
+      {review.bookingPolicy.staffHours && <section aria-label="Booked staff working hours"><h6>Booked staff working hours</h6><ul>{review.bookingPolicy.staffHours.map((hours, i) => <li key={i}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}: {hours.closed ? 'Closed' : `${clock(hours.open)}–${clock(hours.close)}`}</li>)}</ul></section>}
       <p>Start spacing: {review.bookingPolicy.startSpacingMinutes} minutes · Notice: {review.bookingPolicy.minimumNoticeMinutes} minutes · Horizon: {review.bookingPolicy.horizonDays} days</p>
     </> : <p>Historical admission policy was not recorded for this booking. Its saved service and full protected interval remain reserved.</p>}</details>
     <button className="secondary" aria-expanded={showHistory} onClick={() => setShowHistory(value => !value)}>Review history</button>
@@ -61,8 +62,10 @@ function History(props: Reference) {
     {history.results.map(row => <article key={row.id}><p><strong>Acknowledged by owner</strong> · {appointmentTime(row.acknowledgedAt, 'UTC')}</p><p>{row.note}</p>
       <ul>{row.issues.map(issue => <li key={issue.kind}>{issue.message}</li>)}</ul>
       <p>Retained start: {appointmentTime(row.retainedInterval.startsAt, row.retainedInterval.timeZone)} · Protected until {appointmentTime(row.retainedInterval.protectedEndsAt, row.retainedInterval.timeZone)}</p>
-      <details><summary>Reviewed settings</summary><p>Model: {row.currentPolicy.model} · Capacity: {row.currentPolicy.capacity} · Time zone: {row.currentPolicy.timeZone}</p>
+      {row.retainedInterval.staffName && <p>Retained staff: {row.retainedInterval.staffName}</p>}
+      <details><summary>Reviewed settings</summary><p>{`Model: ${row.currentPolicy.model}${row.currentPolicy.model === 'capacity' ? ` · Capacity: ${row.currentPolicy.capacity}` : ''} · Time zone: ${row.currentPolicy.timeZone}`}</p>
         <ul>{row.currentPolicy.hours.map((hours, i) => <li key={i}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}: {hours.closed ? 'Closed' : `${clock(hours.open)}–${clock(hours.close)}`}</li>)}</ul>
+        {row.currentPolicy.staffHours && <><p>Reviewed staff hours</p><ul>{row.currentPolicy.staffHours.map((hours, i) => <li key={i}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}: {hours.closed ? 'Closed' : `${clock(hours.open)}–${clock(hours.close)}`}</li>)}</ul></>}
       </details><p>Full booked commitment retained.</p></article>)}
     {history.status === 'CanLoadMore' && <button onClick={() => history.loadMore(5)}>Older acknowledgements</button>}
   </div>;

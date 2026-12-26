@@ -4,7 +4,7 @@ import { query, mutation, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { requireOwner, requireIdentity } from './lib/access';
 import { appointmentNow } from './lib/appointmentClock';
-import { candidates, effectiveService, hasCapacity, localDate, minute, tokenDigest } from './lib/appointmentRules';
+import { calendarMinutes, candidates, effectiveService, hasCapacity, localDate, minute, tokenDigest } from './lib/appointmentRules';
 import { settingsFor, commitments } from './appointments';
 import { bookingPolicy } from './lib/appointmentPolicy';
 import type { conflictIssueValidator } from './lib/appointmentConflictSchema';
@@ -21,6 +21,9 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
   const settings = await settingsFor(ctx, businessId);
   const service = await ctx.db.get('appointmentServices', booking.serviceId);
   const current = service?.businessId === businessId && service.published ? effectiveService(service.published, settings) : null;
+  const person = booking.staffId ? await ctx.db.get('appointmentStaff', booking.staffId) : null;
+  const staff = person?.businessId === businessId ? person : null;
+  const bookedModel = booking.schedulingModel ?? 'capacity';
   const issues: Infer<typeof conflictIssueValidator>[] = [];
   const active = booking.status === 'confirmed' && booking.protectedEndsAt > now;
   let overlaps: { id: Id<'appointments'>; startsAt: number; protectedEndsAt: number }[] = [];
@@ -38,20 +41,40 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
     if (booking.timeZone !== business.timeZone) issues.push({ kind: 'timeZone', severity: 'review', message: `Time zone: booked ${booking.timeZone}; current ${business.timeZone}. The booked UTC interval is unchanged.` });
     // Start spacing, notice and horizon govern new admission, not the validity of
     // an existing commitment. Reuse the same working-window rule with every start.
-    const fitsHours = candidates(localDate(booking.startsAt, business.timeZone), business.timeZone,
-      { ...settings, startSpacingMinutes: 1 }, (booking.protectedEndsAt - booking.startsAt) / minute).includes(booking.startsAt);
+    const date = localDate(booking.startsAt, business.timeZone);
+    const calendar = calendarMinutes(date, business.timeZone);
+    const protectedMinutes = (booking.protectedEndsAt - booking.startsAt) / minute;
+    const fitsHours = candidates(date, business.timeZone,
+      { ...settings, startSpacingMinutes: 1 }, protectedMinutes, settings.hours, calendar).includes(booking.startsAt);
     if (!fitsHours) issues.push({ kind: 'hours', severity: 'resource', message: 'The full booked interval is outside current business working hours.' });
+    if (bookedModel !== (settings.model ?? 'capacity')) issues.push({ kind: 'model', severity: 'resource', message: 'The booked resource model differs from the current scheduling model. The original commitment has not been converted.' });
+    if (bookedModel === 'staff') {
+      if (!staff) issues.push({ kind: 'staff', severity: 'resource', message: 'The booked staff member is unavailable in this business. The original assignment remains reserved.' });
+      else {
+        if (!staff.active) issues.push({ kind: 'staffRemoved', severity: 'resource', message: 'The booked staff member has been removed from new bookings.' });
+        if (!staff.serviceIds.includes(booking.serviceId)) issues.push({ kind: 'staffEligibility', severity: 'resource', message: 'The booked staff member is no longer eligible for this service.' });
+        if (!candidates(date, business.timeZone, { ...settings, hours: staff.hours, startSpacingMinutes: 1 },
+          protectedMinutes, staff.hours, calendar).includes(booking.startsAt)) {
+          issues.push({ kind: 'staffHours', severity: 'resource', message: 'The full booked interval is outside current booked staff working hours.' });
+        }
+      }
+    }
     const rows = (await commitments(ctx, businessId, Math.max(booking.startsAt, now), booking.protectedEndsAt))
-      .filter(row => row.status === 'confirmed' && row._id !== booking._id);
+      .filter(row => row.status === 'confirmed' && row._id !== booking._id &&
+        (row.schedulingModel ?? 'capacity') === bookedModel && (bookedModel === 'capacity' || row.staffId === booking.staffId));
     overlaps = rows.map(row => ({ id: row._id, startsAt: row.startsAt, protectedEndsAt: row.protectedEndsAt }));
-    if (!hasCapacity(booking.startsAt, booking.protectedEndsAt, settings.capacity, rows)) {
-      issues.push({ kind: 'capacity', severity: 'resource', message: `Preserved commitments exceed current shared capacity of ${settings.capacity}.` });
+    if (bookedModel === (settings.model ?? 'capacity') && !hasCapacity(booking.startsAt, booking.protectedEndsAt, bookedModel === 'staff' ? 1 : settings.capacity, rows)) {
+      issues.push(bookedModel === 'staff'
+        ? { kind: 'staffOverlap', severity: 'resource', message: "Preserved commitments overlap on the booked staff member's calendar." }
+        : { kind: 'capacity', severity: 'resource', message: `Preserved commitments exceed current shared capacity of ${settings.capacity}.` });
     }
   }
-  const policy = bookingPolicy(settings, business.timeZone);
-  const retainedInterval = { startsAt: booking.startsAt, serviceEndsAt: booking.serviceEndsAt, protectedEndsAt: booking.protectedEndsAt, timeZone: booking.timeZone };
+  const policy = bookingPolicy(settings, business.timeZone, staff?.hours);
+  const retainedInterval = { startsAt: booking.startsAt, serviceEndsAt: booking.serviceEndsAt, protectedEndsAt: booking.protectedEndsAt,
+    timeZone: booking.timeZone, schedulingModel: bookedModel, staffId: booking.staffId, staffName: booking.staffName };
   // A standard digest bounds the review key; this contains no private-link material.
-  const reviewKey = await tokenDigest(JSON.stringify({ policy, current, issues, overlaps,
+  const staffState = staff ? { id: staff._id, name: staff.name, active: staff.active, serviceIds: staff.serviceIds, hours: staff.hours } : null;
+  const reviewKey = await tokenDigest(JSON.stringify({ policy, current, issues, overlaps, staffState, retainedInterval,
     appointmentId, startsAt: booking.startsAt, protectedEndsAt: booking.protectedEndsAt }));
   const acknowledgement = await ctx.db.query('appointmentConflictReviews').withIndex('by_review', q =>
     q.eq('businessId', businessId).eq('appointmentId', appointmentId).eq('reviewKey', reviewKey)).first();

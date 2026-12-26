@@ -9,7 +9,11 @@ export const bookingPolicyValidator = v.object({
 export const conflictIssueValidator = v.object({
   kind: v.string(), severity: v.union(v.literal('review'), v.literal('resource')), message: v.string(),
 });
-export const retainedIntervalValidator = v.object({ startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(), timeZone: v.string() });
+export const retainedIntervalValidator = v.object({
+  startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(), timeZone: v.string(),
+  schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))),
+  staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()),
+});
 export const appointmentConflictReviews = defineTable({
   businessId: v.id('businesses'), appointmentId: v.id('appointments'), reviewKey: v.string(),
   note: v.string(), acknowledgedAt: v.number(), acknowledgedBy: v.id('identities'),
