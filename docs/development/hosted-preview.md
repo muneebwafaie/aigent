@@ -27,6 +27,16 @@ The build guard checks project/account IDs, preview environment, HTTPS assigned 
 
 The approved development Clerk application's Google/email configuration and Convex JWT template remain unchanged. Development shared Google OAuth credentials are for review, not proof of release callback readiness. On the exact hosted origin, verify Google consent and real-inbox email delivery with a controlled development identity; do not share credentials or verification codes. For release, configure/verify the separately approved production Clerk instance, production Google redirect URI shown by Clerk, exact authorized origins/redirects, issuer/audience and independently isolated production Convex/frontend credentials. Do not derive or guess a production Google callback from this preview URL.
 
+## Provision a human review workspace
+
+Automated smoke identities and businesses are removed after each run. A human can sign in on the assigned URL with the approved development application; an identity without a membership correctly sees “No workspace connected.” To review the dashboard, verify that person’s exact Clerk development subject in trusted Clerk administration, then provision a synthetic review business only on the explicit isolated backend:
+
+```sh
+npx convex run operators:provision '{"provisioningKey":"human-hosted-review-reference","name":"Hosted review business","issuer":"https://regular-guppy-8581.clerk.accounts.dev","subject":"VERIFIED-DEVELOPMENT-CLERK-USER-ID"}' --deployment muneebwafaie0:aigent-next-preview:dev/hosted-review
+```
+
+Record the returned stable business ID and open `/dashboard/BUSINESS-ID` on the manifest’s exact owner origin. Do not infer membership from the CLI account email, rebind another person’s workspace, or provision production. This is review setup, not a new acceptance gate for journeys already covered by the automated application checks. Use only synthetic data until release preparation is complete.
+
 ## Repeatable deployment and verification
 
 Authenticate provider CLIs as the owner if not already authenticated. A user-only login/code/token must be supplied privately through T3 `request_secret`, not pasted in chat or CLI arguments. Existing CLI authentication is sufficient; scripts do not start login or change account selection.
