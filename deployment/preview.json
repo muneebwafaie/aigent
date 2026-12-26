@@ -53,5 +53,14 @@
     "fixtureCleanup": "passed",
     "tenantHttpsStorefront": "unverified",
     "hostedGoogleAndInboxDelivery": "unverified"
+  },
+  "localRegression": {
+    "mode": "optimized-next-build-and-start",
+    "checksPassed": 53,
+    "durationMinutes": 11.3,
+    "testedHead": "c093b83d5050a5eb89e92ad1827305c761910d23",
+    "integrationTip": "1c296bee40e82ea61a5ce282498ce367f1ffc8d2",
+    "fixtureCleanup": "passed",
+    "checkedAt": "2026-12-26T20:59:43.518789+00:00"
   }
 }
