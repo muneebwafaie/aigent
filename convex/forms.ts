@@ -65,7 +65,7 @@ export const save = mutation({
     }
     const last = await ctx.db.query('inquiryForms').withIndex('by_business', q => q.eq('businessId', businessId)).order('desc').first();
     const position = (last?.position ?? 0) + 1;
-    if (position > 20) throw new ConvexError('This business already has the pilot limit of 20 forms. Edit an existing form.');
+    if (position > 20) throw new ConvexError('This implementation supports up to 20 forms per business. Edit an existing form.');
     return ctx.db.insert('inquiryForms', { businessId, position, draft, revision: 1 });
   },
 });
