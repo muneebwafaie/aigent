@@ -5,7 +5,9 @@ import { useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import type { WebsiteContent as Content } from '@/convex/lib/siteContent';
+import { defaultDesign, type WebsiteContent as Content } from '@/convex/lib/siteContent';
+import { siteTemplate } from '@/convex/lib/siteTemplates';
+import { TemplateAdjustments } from './website-template-picker';
 import { WebsiteEditor } from './website-editor';
 import { WebsiteContent } from './website-content';
 import { PrivateImage } from './website-images';
@@ -26,6 +28,7 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
   const [addressSaving, setAddressSaving] = useState(false);
   if (!website || !capabilities) return <p>Loading website…</p>;
   const { draft } = website;
+  const template = siteTemplate(draft.design?.templateId);
 
   function failure(error: unknown) {
     return error instanceof ConvexError && typeof error.data === 'string' ? error.data : 'Unable to save. Check your connection and owner access, then try again.';
@@ -78,8 +81,18 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
     <div className="actions"><button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button></div>
     <p>Publication uses your saved draft. Save any changes before publishing.</p>
     {!capabilities.approved && <p><a href="#business-capabilities">Preview and approve your capability choices</a> before publishing.</p>}
-    <button disabled={saving || uploading || addressSaving || dirty || !website.saved || !website.hostname || !capabilities.approved} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
+    {!website.templateEligible && <p className="notice">{template.name} is not included with Basic. Choose an included template and save your draft before publishing.</p>}
+    <button disabled={saving || uploading || addressSaving || dirty || !website.saved || !website.hostname || !capabilities.approved || !website.templateEligible} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
     <p aria-live="polite">{message}</p>
-    {preview && <section className="card site-content" aria-label="Draft preview"><div className="eyebrow">Private · saved draft preview</div><label htmlFor="preview-width">Preview width</label><select id="preview-width" value={previewWidth} onChange={event => setPreviewWidth(event.target.value)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select><div className={previewWidth === 'phone' ? 'phone-preview' : ''}><WebsiteContent content={draft} image={(id, alt, className) => <PrivateImage key={id} businessId={businessId} mediaBase={website.mediaBase} mediaId={id} alt={alt} className={className} />} /></div></section>}
+    {preview && <section className="card site-content" aria-label="Draft preview">
+      <div className="eyebrow">Private · saved draft preview</div>
+      <p>Saved template: {template.name}</p>
+      <TemplateAdjustments design={draft.design ?? defaultDesign()} />
+      <label htmlFor="preview-width">Preview width</label>
+      <select id="preview-width" value={previewWidth} onChange={event => setPreviewWidth(event.target.value)}><option value="desktop">Desktop</option><option value="phone">Phone</option></select>
+      <div className={previewWidth === 'phone' ? 'phone-preview' : ''}>
+        <WebsiteContent content={draft} image={(id, alt, className) => <PrivateImage key={id} businessId={businessId} mediaBase={website.mediaBase} mediaId={id} alt={alt} className={className} />} />
+      </div>
+    </section>}
   </section>;
 }

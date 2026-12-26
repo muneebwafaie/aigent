@@ -1,6 +1,8 @@
 import { ConvexError, v, type Infer } from 'convex/values';
+import { templateIdValidator } from './siteTemplates';
 
 export const designValidator = v.object({
+  templateId: v.optional(templateIdValidator),
   brandName: v.string(), accentColor: v.string(), backgroundColor: v.string(), textColor: v.string(),
   font: v.union(v.literal('sans'), v.literal('serif'), v.literal('rounded')),
   logoId: v.optional(v.id('media')), logoAlt: v.optional(v.string()),
