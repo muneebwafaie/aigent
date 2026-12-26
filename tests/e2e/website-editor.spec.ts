@@ -118,6 +118,17 @@ test('real branding and section uploads persist privately and published images s
   expect((await request.get(logoUrl)).status()).toBe(404);
   expect((await request.get(publicUrl(sectionId))).status()).toBe(404);
   expect((await request.get(`${saved.mediaBase}/media/private?businessId=${businessId}&mediaId=${logoId}`)).status()).toBe(401);
+  const capabilities = page.getByRole('region', { name: 'Business capabilities', exact: true });
+  await capabilities.getByRole('checkbox', { name: 'Appointments', exact: true }).check();
+  await capabilities.getByRole('button', { name: 'Save capabilities', exact: true }).click();
+  await expect(capabilities.getByText('Capabilities saved as a draft. Your live website has not changed.', { exact: true })).toBeVisible();
+  await expect(website.getByRole('button', { name: 'Publish website', exact: true })).toBeDisabled();
+  await expect(client.mutation(api.sites.publish, { businessId })).rejects.toThrow(/Preview and approve the current capability draft/);
+  expect((await request.get(logoUrl)).status()).toBe(404);
+  await capabilities.getByRole('button', { name: 'Preview capability draft' }).click();
+  await capabilities.getByRole('button', { name: 'Approve capability draft' }).click();
+  await expect(capabilities.getByText('Capability draft approved. Publish your website to make it public.', { exact: true })).toBeVisible();
+  expect((await request.get(logoUrl)).status()).toBe(404);
   const visitor = await browser.newContext();
   try {
     const storefront = await visitor.newPage();

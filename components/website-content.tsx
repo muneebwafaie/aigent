@@ -4,7 +4,7 @@ import { defaultDesign, type WebsiteContent as Content } from '@/convex/lib/site
 
 const fonts = { sans: 'Arial, Helvetica, sans-serif', serif: 'Georgia, Times, serif', rounded: 'Trebuchet MS, Arial, sans-serif' };
 
-export function WebsiteContent({ content, as: Container = 'div', image }: { content: Content; as?: 'main' | 'div'; image?: (id: Id<'media'>, alt: string, className: string) => ReactNode }) {
+export function WebsiteContent({ content, as: Container = 'div', image, children }: { content: Content; as?: 'main' | 'div'; children?: ReactNode; image?: (id: Id<'media'>, alt: string, className: string) => ReactNode }) {
   const design = content.design ?? defaultDesign();
   const style = { backgroundColor: design.backgroundColor, color: design.textColor, fontFamily: fonts[design.font], '--site-accent': design.accentColor } as CSSProperties;
   return <Container className="website-design site-content" style={style}>
@@ -18,5 +18,6 @@ export function WebsiteContent({ content, as: Container = 'div', image }: { cont
       {section.body && <p>{section.body}</p>}
     </section>)}
     {content.contact && <section className="storefront-contact" aria-label="Contact"><h2>Visit or get in touch</h2><p>{content.contact}</p></section>}
+    {children}
   </Container>;
 }

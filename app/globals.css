@@ -54,3 +54,5 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .website-section-image { display:block; width:100%; aspect-ratio:4/3; max-height:520px; object-fit:cover; border-radius:10px; margin-bottom:1.5rem; }
 .phone-preview { width:390px; max-width:100%; margin:1.5rem auto; border:1px solid var(--border); border-radius:10px; }
 .phone-preview .website-design { padding:1.5rem; }
+.capability-choice { display:flex; gap:.75rem; align-items:center; }
+.capability-choice input { width:1.2rem; height:1.2rem; margin:0; flex:none; }

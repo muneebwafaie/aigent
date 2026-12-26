@@ -2,7 +2,7 @@
 
 The dashboard's **Website** editor saves branding, content, colors, fonts and up to 12 predefined sections. Owners can add text, image-and-text and highlight sections, edit their text/alignment, move them up/down, and remove them. The editor accepts six-digit hex colors and three system-font families. Text is rendered as text; HTML, custom CSS and executable code are not supported. Template switching remains #10.
 
-**Save draft** persists changes without changing the public website. **Preview draft** renders the saved draft privately with the same renderer as the storefront, at desktop or phone width. Unsaved edits and uploads disable publication. **Publish website** copies the saved content into the publication; an open storefront updates reactively. Published content and image references stay stable while subsequent drafts change.
+**Save draft** persists changes without changing the public website. **Preview draft** renders the saved draft privately with the same renderer as the storefront, at desktop or phone width. Unsaved edits and uploads disable publication. **Publish website** copies the saved content into the publication; an open storefront updates reactively. Published content and image references stay stable while subsequent drafts change. Capability revision preview and approval remain required before publication when capability choices change; approving capabilities alone does not publish pending images.
 
 ## Image storage and access
 
@@ -30,4 +30,4 @@ E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e
 npm run typecheck
 ```
 
-The application workflows cover saved/reloaded appearance and section content, ordering and removal, saved private preview, explicit owner publication and phone/desktop output. Image workflows upload real bytes through the dashboard, reload and preview them privately, fetch published bytes, preserve published images through draft replacement/removal, and deny access once publication removes their references. Authorization checks exercise anonymous, unrelated, cross-business and revoked-owner callers through the real application APIs and HTTP endpoints.
+The application workflows cover saved/reloaded appearance and section content, ordering and removal, saved private preview, explicit owner publication and phone/desktop output. The combined workflow also checks that pending images stay private while capability approval is required and after approval until explicit publication. Image workflows upload real bytes through the dashboard, reload and preview them privately, fetch published bytes, preserve published images through draft replacement/removal, and deny access once publication removes their references. Authorization checks exercise anonymous, unrelated, cross-business and revoked-owner callers through the real application APIs and HTTP endpoints.
