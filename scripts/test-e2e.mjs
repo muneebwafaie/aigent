@@ -134,6 +134,8 @@ try {
   // Only this generated fixture's env file is read; developer Convex state is never selected.
   await mkdir(join(fixture, 'convex'));
   await cp(join(root, 'convex/lib'), join(fixture, 'convex/lib'), { recursive: true });
+  // Controlled server time is confined to this temporary deployment.
+  await writeFile(join(fixture, 'convex/lib/appointmentClock.ts'), "export function appointmentNow() { return Date.parse('2030-01-07T03:30:00Z'); }\n");
   await cp(join(root, 'convex/schema.ts'), join(fixture, 'convex/schema.ts'));
   await cp(join(root, 'package.json'), join(fixture, 'package.json'));
   await symlink(join(root, 'node_modules'), join(fixture, 'node_modules'), 'dir');
@@ -151,7 +153,7 @@ try {
   await exec(process.execPath, [convexCli, 'env', 'set', 'PLATFORM_HOSTNAME_SUFFIX', 'localhost'], { cwd: fixture, env: localEnv });
   await exec(process.execPath, [convexCli, 'env', 'set', 'OWNER_HOSTNAME', 'localhost'], { cwd: fixture, env: localEnv });
   const synced = ready();
-  await cp(join(root, 'convex'), join(fixture, 'convex'), { recursive: true });
+  await cp(join(root, 'convex'), join(fixture, 'convex'), { recursive: true, filter: source => !source.endsWith('/lib/appointmentClock.ts') });
   try { await synced; } catch (error) { console.error(backendLog); throw error; }
   // Keep checked-in API types in sync with the real isolated deployment's code generation.
   await cp(join(fixture, 'convex/_generated'), join(root, 'convex/_generated'), { recursive: true });
@@ -177,6 +179,8 @@ try {
       ...process.env, NEXT_PUBLIC_CONVEX_URL: url, CONVEX_E2E_URL: url, CONVEX_E2E_PROJECT: fixture,
       CLERK_SECRET_KEY: secretKey, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: publishableKey, CLERK_PUBLISHABLE_KEY: publishableKey,
       CLERK_E2E_IDENTITIES: statePath, OWNER_ORIGIN: 'http://localhost:3000',
+      // Private bearer links must not enter automatic failure-page snapshots.
+      PLAYWRIGHT_NO_COPY_PROMPT: '1',
     },
   });
   forwardSafeLogs(runner.stdout, process.stdout);
