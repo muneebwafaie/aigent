@@ -8,7 +8,7 @@ const fixtures: Awaited<ReturnType<typeof provisionCapabilityBusiness>>[] = [];
 test.afterEach(async () => { for (const owner of fixtures.splice(0)) await ownerAccess(owner, false); });
 const now = Date.parse('2030-01-07T03:30:00Z');
 const instant = (date: string, time: string) => Date.parse(`${date}T${time}:00+05:30`);
-async function prepare(page: import('@playwright/test').Page, hostname: string, role: 'a' | 'b' = 'a') {
+async function prepare(page: import('@playwright/test').Page, hostname: string, role: 'a' | 'b' = 'a', publish = true) {
   const identity = await provisionCapabilityBusiness(await signIn(page, role)); fixtures.push(identity);
   const businessId = identity.businessId as Id<'businesses'>;
   await page.goto(`/dashboard/${businessId}`);
@@ -19,7 +19,7 @@ async function prepare(page: import('@playwright/test').Page, hostname: string, 
   await client.mutation(api.capabilities.approve, { businessId, revision: preview.revision });
   await client.mutation(api.sites.saveHostname, { businessId, hostname });
   await client.mutation(api.sites.saveDraft, { businessId, title: 'Availability salon', description: 'Book a service', contact: 'Call the salon' });
-  await client.mutation(api.sites.publish, { businessId });
+  if (publish) await client.mutation(api.sites.publish, { businessId });
   await client.mutation(api.appointments.saveSettings, { businessId, timeZone: 'Asia/Kolkata', capacity: 1, durationMinutes: 30,
     afterBufferMinutes: 10, startSpacingMinutes: 10, minimumNoticeMinutes: 60, horizonDays: 14,
     hours: Array.from({ length: 7 }, (_, i) => ({ closed: i === 0, open: 540, close: 1020 })) });
@@ -131,7 +131,7 @@ test('private availability and manual entry independently enforce active ownersh
   const contextB = await browser.newContext();
   try {
     const pageB = await contextB.newPage();
-    const b = await prepare(pageB, 'availability-auth-b.localhost', 'b');
+    const b = await prepare(pageB, 'availability-auth-b.localhost', 'b', false);
     a.client = await directClient(page); b.client = await directClient(pageB);
     const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
     const blockA = await a.client.mutation(api.appointmentAvailability.addBreak, { businessId: a.businessId, weekday: 1, open: 660, close: 720 });
@@ -149,6 +149,11 @@ test('private availability and manual entry independently enforce active ownersh
     await denied(anonymous, a.businessId, a.serviceId, blockA);
     await expect(a.client.mutation(api.appointmentAvailability.remove, { businessId: a.businessId, blockId: blockB })).rejects.toThrow(/unavailable in this business/);
     await expect(a.client.mutation(api.appointmentManual.book, { businessId: a.businessId, serviceId: b.serviceId, source: 'phone', localStartsAt: '2030-01-07T10:00' })).rejects.toThrow(/Service unavailable in this business/);
+    const hours = Array.from({ length: 7 }, (_, i) => ({ closed: i === 0, open: 540, close: 1020 }));
+    const bStaff = await b.client.mutation(api.appointmentStaff.save, { businessId: b.businessId, name: 'B private staff', active: true, hours, serviceIds: [b.serviceId] });
+    const aStaff = await a.client.mutation(api.appointmentStaff.save, { businessId: a.businessId, name: 'A capacity staff record', active: true, hours, serviceIds: [a.serviceId] });
+    await expect(a.client.mutation(api.appointmentManual.book, { businessId: a.businessId, serviceId: a.serviceId, staffId: bStaff, source: 'phone', localStartsAt: '2030-01-07T10:00' })).rejects.toThrow(/Staff unavailable in this business/);
+    await expect(a.client.mutation(api.appointmentManual.book, { businessId: a.businessId, serviceId: a.serviceId, staffId: aStaff, source: 'phone', localStartsAt: '2030-01-07T10:00' })).rejects.toThrow(/capacity scheduling/);
     await expect(a.client.mutation(api.appointmentManual.book, { businessId: a.businessId, serviceId: a.serviceId, source: 'website' as 'phone', localStartsAt: '2030-01-07T10:00' })).rejects.toThrow(/source/);
     await expect(anonymous.action(api.appointmentLinks.book, { ...a.context, serviceId: a.serviceId,
       startsAt: instant('2030-01-07', '10:00'), visitorName: 'Source override', phone: '9876543210', ...{ source: 'walk-in' } }).then(() => undefined)).rejects.toThrow(/source/);
@@ -156,6 +161,15 @@ test('private availability and manual entry independently enforce active ownersh
     expect(await anonymous.query(api.appointments.availability, { ...a.context, serviceId: b.serviceId, date: '2030-01-07', currentMinute: now })).toEqual([]);
     const catalog = (await anonymous.query(api.appointments.catalog, { ...a.context, paginationOpts: { numItems: 20, cursor: null } })).page;
     expect(catalog).toEqual([{ serviceId: a.serviceId, name: 'Availability cut', description: 'Published details', pricePaise: 45000, durationMinutes: 30, timeZone: 'Asia/Kolkata' }]);
+    await b.client.mutation(api.appointments.saveSettings, { businessId: b.businessId, model: 'staff', timeZone: 'Asia/Kolkata',
+      capacity: 1, durationMinutes: 30, afterBufferMinutes: 10, startSpacingMinutes: 10, minimumNoticeMinutes: 60, horizonDays: 14, hours });
+    const manualB = pageB.getByRole('region', { name: 'Manual appointment', exact: true });
+    await manualB.getByLabel('Manual service').selectOption(b.serviceId);
+    await manualB.getByLabel('Manual staff', { exact: true }).selectOption(bStaff);
+    await manualB.getByLabel('Manual appointment starts').fill('2030-01-07T10:00');
+    await manualB.getByRole('button', { name: 'Confirm manual appointment', exact: true }).click();
+    await expect(manualB.getByText('Manual appointment confirmed.', { exact: true })).toBeVisible();
+    expect((await anonymous.query(api.appointments.catalog, { ...b.context, paginationOpts: { numItems: 20, cursor: null } })).page).toEqual([]);
     await ownerAccess(a.identity, false);
     await denied(a.client, a.businessId, a.serviceId, blockA);
     expect((await b.client.query(api.appointmentAvailability.ownerList, { businessId: b.businessId })).blocks[0]).toMatchObject({ note: 'B private time off' });
@@ -218,5 +232,82 @@ test('owner walk-ins may omit details, phone and website origins persist, and ma
     await expect(records.getByText(/Source: walk-in/)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await context.close(); }
+});
+
+test('staff manual entry shares eligibility, business blocks, protected calendars and atomic last-person admission with the website', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const owner = await prepare(page, 'availability-staff.localhost');
+  const hours = Array.from({ length: 7 }, (_, i) => ({ closed: i === 0, open: 540, close: 1020 }));
+  await owner.client.mutation(api.appointments.saveSettings, { businessId: owner.businessId, model: 'staff', timeZone: 'Asia/Kolkata',
+    capacity: 1, durationMinutes: 30, afterBufferMinutes: 10, startSpacingMinutes: 10, minimumNoticeMinutes: 60, horizonDays: 14, hours });
+  const person = (name: string, serviceIds = [owner.serviceId], staffHours = hours, active = true) => owner.client.mutation(api.appointmentStaff.save,
+    { businessId: owner.businessId, name, serviceIds, hours: staffHours, active });
+  const staffA = await person('Manual staff A');
+  const staffB = await person('Manual staff B');
+  const ineligible = await person('Not eligible', []);
+  const late = await person('Afternoon only', [owner.serviceId], hours.map(h => ({ ...h, open: 780 })));
+  const inactive = await person('Inactive person', [owner.serviceId], hours, false);
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const context = await browser.newContext();
+  try {
+    const visitor = await context.newPage(); await visitor.clock.setFixedTime(now);
+    await visitor.goto('http://availability-staff.localhost:3000');
+    await visitor.getByRole('button', { name: 'Choose Availability cut' }).click();
+    await visitor.getByLabel('Choose staff', { exact: true }).selectOption(staffA);
+    await visitor.getByLabel('Appointment date').fill('2030-01-07');
+    await expect(visitor.getByRole('button', { name: '10:00', exact: true })).toBeVisible();
+    const manual = page.getByRole('region', { name: 'Manual appointment', exact: true });
+    await manual.getByLabel('Manual service').selectOption(owner.serviceId);
+    await expect(manual.getByLabel('Manual staff', { exact: true })).toBeVisible();
+    await manual.getByLabel('Manual staff', { exact: true }).selectOption(staffA);
+    await manual.getByLabel('Manual appointment starts').fill('2030-01-07T10:00');
+    await manual.getByRole('button', { name: 'Confirm manual appointment', exact: true }).click();
+    await expect(manual.getByText('Manual appointment confirmed.', { exact: true })).toBeVisible();
+    await expect(visitor.getByRole('button', { name: '10:30', exact: true })).toHaveCount(0);
+    await expect(visitor.getByRole('button', { name: '10:40', exact: true })).toBeVisible();
+    await visitor.getByLabel('Choose staff', { exact: true }).selectOption(staffB);
+    await expect(visitor.getByRole('button', { name: '10:00', exact: true })).toBeVisible();
+    const book = (staffId: Id<'appointmentStaff'>, localStartsAt: string, source: 'phone' | 'walk-in' = 'walk-in') => owner.client.mutation(api.appointmentManual.book,
+      { businessId: owner.businessId, serviceId: owner.serviceId, staffId, localStartsAt, source });
+    await book(staffB, '2030-01-07T10:00'); // Two independent people, unused capacity setting is one.
+    await expect(book(ineligible, '2030-01-07T12:00')).rejects.toThrow(/hours, notice or horizon/);
+    await expect(book(inactive, '2030-01-07T12:00')).rejects.toThrow(/hours, notice or horizon/);
+    await expect(book(late, '2030-01-07T12:00')).rejects.toThrow(/hours, notice or horizon/);
+    await owner.client.mutation(api.appointmentAvailability.addBreak, { businessId: owner.businessId, weekday: 1, open: 660, close: 720 });
+    for (const staffId of [staffA, staffB]) {
+      await expect(book(staffId, '2030-01-07T10:30')).rejects.toThrow(/no longer available/);
+      const slots = await anonymous.query(api.appointments.availability, { ...owner.context, serviceId: owner.serviceId, staffId, date: '2030-01-07', currentMinute: now });
+      expect(slots).not.toContain(instant('2030-01-07', '10:30'));
+      expect(slots).toContain(instant('2030-01-07', '12:00'));
+    }
+    const anySlots = await anonymous.query(api.appointments.availability, { ...owner.context, serviceId: owner.serviceId, date: '2030-01-07', currentMinute: now });
+    expect(anySlots).not.toContain(instant('2030-01-07', '11:00'));
+    await expect(anonymous.action(api.appointmentLinks.book, { ...owner.context, serviceId: owner.serviceId,
+      startsAt: instant('2030-01-07', '11:00'), visitorName: 'Blocked any person', phone: '9876543210' }).then(() => undefined)).rejects.toThrow(/no longer available/);
+    await book(staffA, '2030-01-07T12:00'); // Exact break end.
+    await owner.client.mutation(api.appointmentAvailability.addTimeOff, { businessId: owner.businessId, localStartsAt: '2030-01-08T13:00', localEndsAt: '2030-01-08T14:30', note: 'Staff-private closure' });
+    await expect(book(staffA, '2030-01-08T12:30')).rejects.toThrow(/no longer available/);
+    await expect(anonymous.action(api.appointmentLinks.book, { ...owner.context, serviceId: owner.serviceId,
+      startsAt: instant('2030-01-08', '13:00'), visitorName: 'Blocked any person', phone: '9876543210' }).then(() => undefined)).rejects.toThrow(/no longer available/);
+    await book(staffA, '2030-01-08T14:30');
+    await owner.client.mutation(api.appointmentStaff.remove, { businessId: owner.businessId, staffId: staffB });
+    await owner.client.mutation(api.appointmentStaff.remove, { businessId: owner.businessId, staffId: late });
+    const race = await Promise.allSettled([
+      book(staffA, '2030-01-07T14:00', 'phone'),
+      anonymous.action(api.appointmentLinks.book, { ...owner.context, serviceId: owner.serviceId,
+        startsAt: instant('2030-01-07', '14:10'), visitorName: 'Last-person website', phone: '9876543210' }).then(() => undefined),
+    ]);
+    expect(race.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(race.filter(r => r.status === 'rejected')).toHaveLength(1);
+    const loser = race.find(r => r.status === 'rejected'); if (loser?.status === 'rejected') expect(String(loser.reason)).toMatch(/no longer available/);
+    await owner.client.mutation(api.appointmentAvailability.addBreak, { businessId: owner.businessId, weekday: 1, open: 570, close: 630 }); // Existing 10:00 commitments survive a new block.
+    await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, staffId: staffA, name: 'Renamed staff A', active: true, hours, serviceIds: [owner.serviceId] });
+    const rows = (await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page;
+    expect(rows.filter(row => row.startsAt === instant('2030-01-07', '10:00'))).toHaveLength(2);
+    expect(rows.find(row => row.startsAt === instant('2030-01-07', '10:00') && row.staffId === staffA)).toMatchObject({ source: 'phone', staffName: 'Manual staff A', schedulingModel: 'staff', durationMinutes: 30, afterBufferMinutes: 10 });
+    expect(rows.find(row => row.startsAt === instant('2030-01-07', '10:00') && row.staffId === staffB)).toMatchObject({ source: 'walk-in', staffName: 'Manual staff B' });
+    await expect(owner.client.mutation(api.appointments.saveSettings, { businessId: owner.businessId, model: 'capacity', timeZone: 'Asia/Kolkata',
+      capacity: 1, durationMinutes: 30, afterBufferMinutes: 10, startSpacingMinutes: 10, minimumNoticeMinutes: 60, horizonDays: 14, hours })).rejects.toThrow(/model cannot change/);
   } finally { await context.close(); }
 });
