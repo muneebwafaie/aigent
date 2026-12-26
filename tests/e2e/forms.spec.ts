@@ -58,6 +58,7 @@ test('an owner configures a form, an anonymous phone visitor submits it and the 
   await expect(page.getByLabel('Field 2 choices', { exact: true })).toHaveValue('Clothing\nSalon service');
   await page.goto(`/dashboard/${owner.businessId}`);
   const website = page.getByRole('region', { name: 'Website', exact: true });
+  await website.getByLabel('Website template', { exact: true }).selectOption('studio');
   await website.getByLabel('Background color', { exact: true }).fill('#10251e');
   await website.getByLabel('Text color', { exact: true }).fill('#ffffff');
   await website.getByRole('button', { name: 'Save draft', exact: true }).click();
@@ -125,6 +126,17 @@ test('draft edits stay private until website publication and previous inquiries 
     await page.reload();
     await expect(page.getByLabel('Field 4 required', { exact: true })).toBeChecked();
     expect(await anonymous.query(api.forms.published, context)).toEqual([original]);
+    await page.goto(`/dashboard/${owner.businessId}`);
+    const website = page.getByRole('region', { name: 'Website', exact: true });
+    await website.getByLabel('Website template', { exact: true }).selectOption('editorial');
+    await website.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(website.getByText('Draft saved. Your live website has not changed.', { exact: true })).toBeVisible();
+    await expect(owner.client.mutation(api.sites.publish, { businessId: owner.businessId })).rejects.toThrow(/not included with Basic/);
+    expect(await anonymous.query(api.forms.published, context)).toEqual([original]);
+    await website.getByLabel('Website template', { exact: true }).selectOption('classic');
+    await website.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(website.getByText('Draft saved. Your live website has not changed.', { exact: true })).toBeVisible();
+    await page.goto(`/dashboard/${owner.businessId}/forms/${formId}`);
     await expect(visitor.getByText('Private tailoring draft', { exact: true })).toHaveCount(0);
     const form = visitor.getByRole('form', { name: 'Original shop inquiry', exact: true });
     await form.getByLabel('Your message', { exact: false }).fill('Original question and answer must survive.');
