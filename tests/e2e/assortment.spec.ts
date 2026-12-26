@@ -100,6 +100,7 @@ test('an owner prepares a multi-product phone-photo assortment and corrects its 
     await expect.poll(() => storefront.getByRole('article').getByRole('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
     await liveShirt.getByLabel('Size and color', { exact: true }).selectOption({ label: 'L · Blue' });
     await expect(liveShirt.getByText('₹1,499.75', { exact: true })).toBeVisible();
+    await expect(liveShirt.getByText('Available online: 0', { exact: true })).toBeVisible();
     const freshClient = await directClient(page);
     const sample = await freshClient.query(api.products.get, { businessId, productId: drafts.find(p => p.name === 'Unidentified sample')!.productId });
     expect(sample.isPublished).toBe(false);
@@ -194,6 +195,15 @@ test('concurrent bulk edits reject stale selections atomically and regrouping pr
     }
     const first = await client.mutation(api.products.save, { businessId, name: 'First listing', description: 'First published description', pricePaise: 129950, photoIds: photos.slice(0, 2), variants: [{ size: 'M', color: 'Blue' }, { size: 'L', color: 'Blue', priceOverridePaise: 149975 }] });
     const second = await client.mutation(api.products.save, { businessId, name: 'Second listing', description: 'Second published description', pricePaise: 69950, photoIds: [photos[2]], variants: [{ size: 'One size', color: 'Ochre' }] });
+    const stockReference = { businessId, productId: first.productId, variantId: first.variants[0].id };
+    expect(await client.query(api.stock.get, stockReference)).toEqual({ allocatedQuantity: 0, committedQuantity: 0, availableQuantity: 0, revision: 0, initialized: false, active: true });
+    const stockHistoryArgs = { ...stockReference, paginationOpts: { numItems: 20, cursor: null } };
+    expect((await client.query(api.stock.history, stockHistoryArgs)).page).toEqual([]);
+    // Only an explicit owner stock operation creates this allocation. All subsequent
+    // grouping, shared edits, review and publication must preserve it and its ledger.
+    await client.mutation(api.stock.adjust, { ...stockReference, reason: 'opening', quantity: 7, note: 'Seven units explicitly set aside', operationId: 'assortment-preserve-opening', expectedRevision: 0 });
+    const allocatedBefore = await client.query(api.stock.get, stockReference);
+    const historyBefore = (await client.query(api.stock.history, stockHistoryArgs)).page;
     const ref = (p: { productId: Id<'products'>; revision: number }) => ({ productId: p.productId, revision: p.revision });
     const get = (productId: Id<'products'>) => client.query(api.products.get, { businessId, productId });
     const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
@@ -229,6 +239,7 @@ test('concurrent bulk edits reject stale selections atomically and regrouping pr
     expect(liveFirst.description).toBe('New first draft');
     expect(liveFirst.variants[0].id).toBe(first.variants[0].id);
     expect(liveFirst.variants[0].pricePaise).toBe(119950);
+    expect(liveFirst.variants[0].availableQuantity).toBe(7);
     expect(liveFirst.variants[1].pricePaise).toBe(149975);
     expect((await published()).find(p => p.productId === second.productId)?.photoIds).toEqual([photos[2], photos[0]]);
     expect((await request.get(image(photos[0]))).status()).toBe(200);
@@ -251,5 +262,7 @@ test('concurrent bulk edits reject stale selections atomically and regrouping pr
     expect(clearedReview[0].problems).toContain('Enter a shared product price.');
     expect(await client.mutation(api.products.publishMany, { businessId, products: clear })).toEqual({ published: 0, incomplete: 1 });
     expect((await published()).find(p => p.productId === first.productId)?.pricePaise).toBe(119950);
+    expect(await client.query(api.stock.get, stockReference)).toEqual(allocatedBefore);
+    expect((await client.query(api.stock.history, stockHistoryArgs)).page).toEqual(historyBefore);
   } finally { await concurrent.close(); }
 });
