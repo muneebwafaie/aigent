@@ -3,8 +3,10 @@ import { v } from 'convex/values';
 import { contentValidator } from './lib/siteContent';
 import { capabilitiesValidator } from './lib/capabilities';
 import { productDraftValidator, publishedProductValidator } from './lib/productContent';
+import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
 export default defineSchema({
+  inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,
     revision: v.number(), reviewedRevision: v.optional(v.number()), updatedAt: v.number(),

@@ -13,7 +13,7 @@ import { CapabilityAvailability } from './capability-availability';
 const choices = [
   { key: 'commerce', label: 'Merchandise sales', help: 'Prepare product drafts, group photos, and publish size and color variants. Online stock allocation and ordering come separately.' },
   { key: 'appointments', label: 'Appointments', help: 'Plan your services and staff-based or capacity-based availability. Service setup, booking and appointment management are not available in this build.' },
-  { key: 'forms', label: 'Inquiry forms', help: 'Plan the information you want visitors to send. Form editing, submission and inquiry review are not available in this build.' },
+  { key: 'forms', label: 'Inquiry forms', help: 'Configure text, choice and date fields, publish them with your website, and privately review visitor inquiries.' },
 ] as const;
 
 export function CapabilityPanel({ businessId }: { businessId: Id<'businesses'> }) {
@@ -86,6 +86,6 @@ export function CapabilityPanel({ businessId }: { businessId: Id<'businesses'> }
     {currentPreview && <section className="card" aria-label="Private capability preview"><h3>Private capability preview</h3><p>Saved choices for your next publication:</p><ul>{choices.map(choice => <li key={choice.key}>{choice.label} · {currentPreview.capabilities[choice.key] ? 'selected' : 'not selected'}</li>)}</ul>{currentPreview.note && <p>{currentPreview.note}</p>}<CapabilityAvailability capabilities={currentPreview.capabilities} /></section>}
     <nav className="actions" aria-label="Capability setup">{enabled.map(choice => <a key={choice.key} href={`#setup-${choice.key}`}>{choice.label}</a>)}</nav>
     {!enabled.length && <p>No capabilities selected. Your contact website and customer directory are still available.</p>}
-    {enabled.map(choice => <section id={`setup-${choice.key}`} key={choice.key}><h3>{choice.label} setup</h3><p>{choice.help}</p>{choice.key === 'commerce' ? <p><Link href={`/dashboard/${businessId}/products`}>Manage products</Link></p> : <p>No operational records are available for this capability yet.</p>}</section>)}
+    {enabled.map(choice => <section id={`setup-${choice.key}`} key={choice.key}><h3>{choice.label} setup</h3><p>{choice.help}</p>{choice.key === 'commerce' ? <p><Link href={`/dashboard/${businessId}/products`}>Manage products</Link></p> : choice.key === 'forms' ? <p><a href={`/dashboard/${businessId}/forms`}>Configure forms and review submissions</a></p> : <p>No operational records are available for this capability yet.</p>}</section>)}
   </section>;
 }

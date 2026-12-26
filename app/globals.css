@@ -56,6 +56,14 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .phone-preview .website-design { padding:1.5rem; }
 .capability-choice { display:flex; gap:.75rem; align-items:center; }
 .capability-choice input { width:1.2rem; height:1.2rem; margin:0; flex:none; }
+
+.inquiry-editor { border:0; padding:0; margin:0; min-width:0; }
+.inquiry-field { min-width:0; }
+.inquiry-visitor select { display:block; width:100%; max-width:520px; min-height:48px; padding:.8rem; border:1px solid #82958c; border-radius:6px; background:white; color:var(--ink); font:inherit; }
+.inquiry-visitor input, .inquiry-visitor textarea { min-width:0; min-height:48px; }
+.inquiry-visitor h3, .inquiry-field legend { overflow-wrap:anywhere; }
+.inquiry-error { color:#9b2921; }
+[aria-invalid="true"] { border-color:#9b2921; }
 .customer-import-row { overflow-wrap:anywhere; }
 .customer-import-decision { width:100%; max-width:620px; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; color:var(--ink); background:white; }
 .product-photos { display:flex; flex-wrap:wrap; gap:1rem; margin:1rem 0; }
@@ -63,3 +71,5 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .product-photos img { display:block; width:100%; max-width:240px; height:180px; object-fit:contain; }
 .product-card { min-width:0; overflow-wrap:anywhere; }
 .product-card select { max-width:100%; width:100%; padding:.8rem; font:inherit; background:white; color:inherit; border:1px solid var(--border); border-radius:6px; }
+
+.inquiry-visitor, .inquiry-confirmation { color:var(--ink); }
