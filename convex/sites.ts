@@ -6,6 +6,7 @@ import { designValidator, validateDesign } from './lib/siteContent';
 import { validateWebsiteMedia } from './lib/mediaAccess';
 import { capabilitySetup, publishCapabilityDraft } from './lib/capabilitySetup';
 import { noCapabilities } from './lib/capabilities';
+import { publishFormDrafts } from './lib/inquiryPublication';
 import { siteTemplate, templatePublicationAllowed } from './lib/siteTemplates';
 
 const reservedLabels = new Set(['dashboard', 'login', 'sign-in', 'sign-up', 'auth', 'admin', 'app', 'www', 'api']);
@@ -22,7 +23,7 @@ function isReserved(hostname: string) {
     Array.from(reservedLabels).some(label => hostname === `${label}.${suffix}`);
 }
 
-async function registeredSite(ctx: QueryCtx, hostname: string) {
+export async function registeredSite(ctx: QueryCtx, hostname: string) {
   if (isReserved(hostname)) return null;
   const entry = await ctx.db.query('hostnames').withIndex('by_hostname', q => q.eq('hostname', hostname)).unique();
   if (!entry) return null;
@@ -80,6 +81,7 @@ export const publish = mutation({
     }
     await validateWebsiteMedia(ctx, businessId, website.draft.design);
     await publishCapabilityDraft(ctx, businessId);
+    await publishFormDrafts(ctx, businessId);
     await ctx.db.patch('websites', website._id, { published: website.draft, publishedAt: Date.now() });
   },
 });
