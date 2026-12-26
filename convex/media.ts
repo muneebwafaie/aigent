@@ -4,6 +4,7 @@ import { requireOwner } from './lib/access';
 import { ownedMedia } from './lib/mediaAccess';
 import { normalizeHostname } from './lib/hostname';
 import { websiteMediaIds } from './lib/siteContent';
+import { isPublishedProductPhoto } from './lib/catalogAccess';
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
@@ -52,7 +53,7 @@ export const publishedFile = internalQuery({
     const address = await ctx.db.query('hostnames').withIndex('by_hostname', q => q.eq('hostname', hostname)).unique();
     if (address?.businessId !== businessId) return null;
     const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
-    if (!websiteMediaIds(website?.published?.design).includes(mediaId)) return null;
+    if (!websiteMediaIds(website?.published?.design).includes(mediaId) && !await isPublishedProductPhoto(ctx, businessId, mediaId)) return null;
     return ownedMedia(ctx, businessId, mediaId);
   },
 });

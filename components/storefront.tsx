@@ -6,6 +6,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { WebsiteContent } from './website-content';
+import { PublishedProducts } from './published-products';
 import { CapabilityAvailability } from './capability-availability';
 
 type BusinessContext = { businessId: Id<'businesses'>; hostname: string };
@@ -33,5 +34,5 @@ function PublishedWebsite({ initialSite }: { initialSite: PublishedSite }) {
   const live = usePublishedWebsite();
   const site = live === undefined ? initialSite : live;
   if (!site) return <main className="hero"><h1>Website unavailable</h1><p>This website is no longer available at this address.</p></main>;
-  return <WebsiteContent as="main" content={site} image={(id, alt, className) => <img key={id} className={className} src={`${site.mediaBase}/media/published?businessId=${site.businessId}&mediaId=${id}&hostname=${site.hostname}`} alt={alt} loading="lazy" decoding="async" />}><CapabilityAvailability capabilities={site.capabilities} /></WebsiteContent>;
+  return <WebsiteContent as="main" content={site} image={(id, alt, className) => <img key={id} className={className} src={`${site.mediaBase}/media/published?businessId=${site.businessId}&mediaId=${id}&hostname=${site.hostname}`} alt={alt} loading="lazy" decoding="async" />}><CapabilityAvailability capabilities={site.capabilities} />{site.capabilities.commerce && <PublishedProducts businessId={site.businessId} hostname={site.hostname} mediaBase={site.mediaBase} />}</WebsiteContent>;
 }
