@@ -5,13 +5,10 @@ import type { Doc, Id } from './_generated/dataModel';
 import { requireOwner } from './lib/access';
 import { capabilitySetup } from './lib/capabilitySetup';
 import { normalizeHostname } from './lib/hostname';
-import { appointmentNow } from './lib/appointmentClock';
-import { bookingArgs, candidates, day, defaultSettings, effectiveService, hasCapacity, localDate, minute, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings, withinNotice } from './lib/appointmentRules';
+import { bookingArgs, effectiveService, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
+import { settingsFor, availableStarts, admitAppointment } from './lib/appointmentAdmission';
 
 const contextArgs = { businessId: v.id('businesses'), hostname: v.string() };
-async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
-  return await ctx.db.query('appointmentSettings').withIndex('by_business', q => q.eq('businessId', businessId)).unique() ?? defaultSettings();
-}
 async function publishedBusiness(ctx: QueryCtx, businessId: Id<'businesses'>, input: string) {
   const hostname = normalizeHostname(input);
   if (!hostname) return null;
@@ -38,15 +35,6 @@ function visitorDetails(booking: Doc<'appointments'>) {
     serviceName: booking.serviceName, serviceDescription: booking.serviceDescription, durationMinutes: booking.durationMinutes, pricePaise: booking.pricePaise,
     timeZone: booking.timeZone, startsAt: booking.startsAt, serviceEndsAt: booking.serviceEndsAt, visitorName: booking.visitorName, phone: booking.phone };
 }
-// Every confirmed interval is at most 24h. This indexed range includes previous-day buffers.
-// The sentinel rejects excessive density; it must never turn omitted commitments into free time.
-async function commitments(ctx: QueryCtx, businessId: Id<'businesses'>, start: number, end: number) {
-  const rows = await ctx.db.query('appointments').withIndex('by_business_start', q =>
-    q.eq('businessId', businessId).gte('startsAt', start - day).lt('startsAt', end)).take(5001);
-  if (rows[5000]) throw new ConvexError('Online availability needs owner assistance for this date. Please contact the business.');
-  return rows.filter(booking => booking.protectedEndsAt > start);
-}
-
 export const getSettings = query({
   args: { businessId: v.id('businesses') },
   handler: async (ctx, { businessId }) => {
@@ -119,16 +107,11 @@ export const availability = query({
     const service = await ctx.db.get('appointmentServices', serviceId);
     if (!context || service?.businessId !== businessId || !service.published || !Number.isSafeInteger(currentMinute)) return [];
     const settings = await settingsFor(ctx, businessId);
-    const details = effectiveService(service.published, settings);
-    const starts = candidates(date, context.business.timeZone, settings, details.durationMinutes + details.afterBufferMinutes)
-      .filter(start => withinNotice(start, currentMinute, settings));
-    if (!starts.length) return [];
-    const rows = await commitments(ctx, businessId, starts[0], starts.at(-1)! + (details.durationMinutes + details.afterBufferMinutes) * minute);
-    return starts.filter(start => hasCapacity(start, start + (details.durationMinutes + details.afterBufferMinutes) * minute, settings.capacity, rows));
+    return availableStarts(ctx, { businessId, serviceId, timeZone: context.business.timeZone, settings, service: service.published, date, now: currentMinute });
   },
 });
-// Only the secure-random action can invoke admission. All capacity reads and insertion
-// share this serializable transaction, including index-range conflicts under contention.
+// Website admission is invoked by the secure-random action. Manual creation uses
+// the same shared helper in its owner-authorized serializable mutation.
 export const reserve = internalMutation({
   args: { ...bookingArgs, tokenHash: v.string() },
   handler: async (ctx, { businessId, hostname, serviceId, startsAt, visitorName: input, phone: inputPhone, tokenHash }) => {
@@ -138,21 +121,9 @@ export const reserve = internalMutation({
     const visitorName = input.trim();
     const phone = inputPhone.trim().replace(/[\s()-]/g, '');
     if (!visitorName || visitorName.length > 120 || !/^\+?\d{7,15}$/.test(phone)) throw new ConvexError('Enter your name and a phone number with 7–15 digits.');
-    const settings = await settingsFor(ctx, businessId);
-    const details = effectiveService(service.published, settings);
-    const now = appointmentNow();
-    if (!Number.isSafeInteger(startsAt) || !withinNotice(startsAt, now, settings) ||
-        !candidates(localDate(startsAt, context.business.timeZone), context.business.timeZone, settings, details.durationMinutes + details.afterBufferMinutes).includes(startsAt)) {
-      throw new ConvexError('That time is not within current booking hours, notice or horizon. Choose another.');
-    }
-    const serviceEndsAt = startsAt + details.durationMinutes * minute;
-    const protectedEndsAt = serviceEndsAt + details.afterBufferMinutes * minute;
-    const rows = await commitments(ctx, businessId, startsAt, protectedEndsAt);
-    if (!hasCapacity(startsAt, protectedEndsAt, settings.capacity, rows)) throw new ConvexError('That time is no longer available. Choose another.');
+    const snapshot = await admitAppointment(ctx, { businessId, serviceId, timeZone: context.business.timeZone, service: service.published, startsAt });
     return ctx.db.insert('appointments', { businessId, serviceId, source: 'website', status: 'confirmed',
-      businessName: context.title, businessContact: context.contact, serviceName: details.name, serviceDescription: details.description,
-      durationMinutes: details.durationMinutes, afterBufferMinutes: details.afterBufferMinutes, pricePaise: details.pricePaise, timeZone: context.business.timeZone,
-      visitorName, phone, startsAt, serviceEndsAt, protectedEndsAt, confirmedAt: now, tokenHash });
+      businessName: context.title, businessContact: context.contact, ...snapshot, visitorName, phone, tokenHash });
   },
 });
 export const ownerList = query({
