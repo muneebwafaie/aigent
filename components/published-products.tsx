@@ -31,6 +31,6 @@ function ProductCard({ product, businessId, hostname, mediaBase }: { product: Pr
       {product.variants.map(v => <option key={v.id} value={v.id}>{v.size} · {v.color}</option>)}
     </select>
     <p aria-live="polite">{currency.format((variant?.pricePaise ?? product.pricePaise) / 100)}</p>
-    <p>Online stock has not been allocated.</p>
+    <p aria-live="polite">{variant ? `Available online: ${variant.availableQuantity}` : 'Choose a variant to see online availability.'}</p>
   </article>;
 }

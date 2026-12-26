@@ -45,6 +45,9 @@ The quantity of merchandise a retailer sets aside for online sales. Basic-tier r
 **Unified inventory**:
 One stock count per variant shared by the shop and the website. A recorded sale in either channel reduces what remains available to both.
 
+**Committed stock**:
+Units claimed by accepted orders and unavailable to competing requests. Owner stock edits and reviewed import allocations must preserve these commitments. Saving a request or opening WhatsApp commits no stock.
+
 **Stock movement**:
 A change in a variant's stock quantity and the reason for it, such as a sale, restock, return, damage or correction.
 

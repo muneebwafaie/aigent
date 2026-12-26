@@ -8,6 +8,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { OwnerWorkspace } from './workspace';
+import { OnlineStock } from './online-stock';
 import { ImageUpload, PrivateImage } from './website-images';
 
 type Draft = FunctionReturnType<typeof api.products.get>;
@@ -33,7 +34,7 @@ function Catalog({ businessId }: { businessId: Id<'businesses'> }) {
   if (!website) return <p>Loading products…</p>;
   return <>
     <Link href={`/dashboard/${businessId}`}>Back to business</Link><h1>Products</h1>
-    <p>Prepare your online assortment. Photos and listings do not allocate stock. Online stock management comes separately.</p>
+    <p>Prepare your online assortment. Photos and listings do not allocate stock. Open a saved product to maintain its online allocation.</p>
     <p>Published listings appear when merchandise sales are published on your website.</p>
     <button onClick={() => setSelected('new')}>New product</button>
     <section aria-label="Product drafts"><h2>Your assortment</h2>
@@ -140,7 +141,8 @@ function ProductEditor({ businessId, mediaBase, initial, onSaved }: { businessId
       <p>Shared price: ₹{rupees(preview.pricePaise)}</p>
       {preview.variants.map(v => <p key={v.id}>{v.size} · {v.color} · ₹{rupees(v.priceOverridePaise ?? preview.pricePaise)}</p>)}
       {preview.problems.length ? <ul>{preview.problems.map(problem => <li key={problem}>{problem}</li>)}</ul> : <p>Ready to publish.</p>}
-      <p>Online stock has not been allocated.</p>
+      <p>Publishing product details leaves online stock allocations unchanged.</p>
     </section>}
+    {initial && <OnlineStock businessId={businessId} productId={initial.productId} />}
   </section>;
 }
