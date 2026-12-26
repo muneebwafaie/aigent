@@ -159,7 +159,7 @@ test('grouped real photos stay private until reviewed publication and mobile vis
     await expect(product.getByText('₹1,499.75', { exact: true })).toBeVisible();
     await product.getByLabel('Size and color', { exact: true }).selectOption({ label: 'M · White' });
     await expect(product.getByText('₹1,299.50', { exact: true })).toBeVisible();
-    await expect(product.getByText('Online stock has not been allocated.', { exact: true })).toBeVisible();
+    await expect(product.getByText('Available online: 0', { exact: true })).toBeVisible();
     await expect(product.getByRole('button', { name: /buy|order|cart/i })).toHaveCount(0);
     expect(await storefront.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect((await request.get(publicImage(uploads[0]))).status()).toBe(200);
@@ -242,8 +242,8 @@ test('catalog publication validates complete reviewed revisions and scopes real 
     const publicA = () => anonymous.query(api.products.published, { businessId: aId, hostname: 'catalog-isolation-a.localhost', paginationOpts: { numItems: 20, cursor: null } });
     const publishedA = await publicA();
     expect(publishedA.page).toEqual([{ productId: draftA.productId, name: 'A public shirt', description: 'A published description', pricePaise: 99950, photoIds: [mediaA], variants: [
-      { id: draftA.variants[0].id, size: 'M', color: 'Blue', pricePaise: 99950 },
-      { id: draftA.variants[1].id, size: 'L', color: 'White', pricePaise: 119975 },
+      { id: draftA.variants[0].id, size: 'M', color: 'Blue', pricePaise: 99950, availableQuantity: 0 },
+      { id: draftA.variants[1].id, size: 'L', color: 'White', pricePaise: 119975, availableQuantity: 0 },
     ] }]);
     expect((await anonymous.query(api.products.published, { businessId: bId, hostname: 'catalog-isolation-b.localhost', paginationOpts: { numItems: 20, cursor: null } })).page[0].name).toBe('B public shirt');
     for (const [businessId, hostname] of [[aId, 'catalog-isolation-b.localhost'], [bId, 'catalog-isolation-a.localhost'], [aId, 'unknown.localhost']] as const) expect((await anonymous.query(api.products.published, { businessId, hostname, paginationOpts: { numItems: 20, cursor: null } })).page).toEqual([]);

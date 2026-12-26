@@ -3,11 +3,13 @@ import { v } from 'convex/values';
 import { contentValidator } from './lib/siteContent';
 import { capabilitiesValidator } from './lib/capabilities';
 import { productDraftValidator, publishedProductValidator } from './lib/productContent';
+import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSchema';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
 
 export default defineSchema({
+  onlineStockBalances, onlineStockMovements,
   inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,
