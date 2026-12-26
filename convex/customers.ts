@@ -5,7 +5,7 @@ import { requireOwner } from './lib/access';
 
 const fields = { name: v.string(), phone: v.string(), email: v.string(), notes: v.string() };
 
-function customerDetails(input: { name: string; phone: string; email: string; notes: string }) {
+export function customerDetails(input: { name: string; phone: string; email: string; notes: string }) {
   const name = input.name.trim();
   const phone = input.phone.trim();
   const email = input.email.trim();
@@ -44,18 +44,21 @@ export const get = query({
 export const create = mutation({
   args: { businessId: v.id('businesses'), ...fields },
   handler: async (ctx, { businessId, ...input }) => {
-    await requireOwner(ctx, businessId);
+    const business = await requireOwner(ctx, businessId);
     // Contact details are not identity keys: every manual addition is a separate person.
-    return ctx.db.insert('customers', { businessId, ...customerDetails(input) });
+    const id = await ctx.db.insert('customers', { businessId, ...customerDetails(input) });
+    await ctx.db.patch('businesses', businessId, { customerRevision: (business.customerRevision ?? 0) + 1 });
+    return id;
   },
 });
 
 export const update = mutation({
   args: { businessId: v.id('businesses'), customerId: v.id('customers'), ...fields },
   handler: async (ctx, { businessId, customerId, ...input }) => {
-    await requireOwner(ctx, businessId);
+    const business = await requireOwner(ctx, businessId);
     const customer = await ctx.db.get('customers', customerId);
     if (!customer || customer.businessId !== businessId) throw new ConvexError('Customer unavailable.');
     await ctx.db.patch('customers', customerId, customerDetails(input));
+    await ctx.db.patch('businesses', businessId, { customerRevision: (business.customerRevision ?? 0) + 1 });
   },
 });

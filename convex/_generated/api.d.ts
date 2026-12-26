@@ -9,11 +9,13 @@
  */
 
 import type * as capabilities from "../capabilities.js";
+import type * as customerImports from "../customerImports.js";
 import type * as customers from "../customers.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_capabilities from "../lib/capabilities.js";
 import type * as lib_capabilitySetup from "../lib/capabilitySetup.js";
+import type * as lib_customerCsv from "../lib/customerCsv.js";
 import type * as lib_hostname from "../lib/hostname.js";
 import type * as lib_mediaAccess from "../lib/mediaAccess.js";
 import type * as lib_siteContent from "../lib/siteContent.js";
@@ -30,11 +32,13 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   capabilities: typeof capabilities;
+  customerImports: typeof customerImports;
   customers: typeof customers;
   http: typeof http;
   "lib/access": typeof lib_access;
   "lib/capabilities": typeof lib_capabilities;
   "lib/capabilitySetup": typeof lib_capabilitySetup;
+  "lib/customerCsv": typeof lib_customerCsv;
   "lib/hostname": typeof lib_hostname;
   "lib/mediaAccess": typeof lib_mediaAccess;
   "lib/siteContent": typeof lib_siteContent;

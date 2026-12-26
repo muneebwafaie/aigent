@@ -56,3 +56,5 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .phone-preview .website-design { padding:1.5rem; }
 .capability-choice { display:flex; gap:.75rem; align-items:center; }
 .capability-choice input { width:1.2rem; height:1.2rem; margin:0; flex:none; }
+.customer-import-row { overflow-wrap:anywhere; }
+.customer-import-decision { width:100%; max-width:620px; padding:.8rem; border:1px solid #82958c; border-radius:6px; font:inherit; color:var(--ink); background:white; }
