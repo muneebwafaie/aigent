@@ -11,6 +11,7 @@
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
+import type * as assortmentImports from "../assortmentImports.js";
 import type * as capabilities from "../capabilities.js";
 import type * as customerImports from "../customerImports.js";
 import type * as customers from "../customers.js";
@@ -21,6 +22,8 @@ import type * as lib_appointmentClock from "../lib/appointmentClock.js";
 import type * as lib_appointmentResources from "../lib/appointmentResources.js";
 import type * as lib_appointmentRules from "../lib/appointmentRules.js";
 import type * as lib_appointmentStaff from "../lib/appointmentStaff.js";
+import type * as lib_assortmentCsv from "../lib/assortmentCsv.js";
+import type * as lib_assortmentImportSchema from "../lib/assortmentImportSchema.js";
 import type * as lib_capabilities from "../lib/capabilities.js";
 import type * as lib_capabilitySetup from "../lib/capabilitySetup.js";
 import type * as lib_catalogAccess from "../lib/catalogAccess.js";
@@ -52,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   appointmentLinks: typeof appointmentLinks;
   appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
+  assortmentImports: typeof assortmentImports;
   capabilities: typeof capabilities;
   customerImports: typeof customerImports;
   customers: typeof customers;
@@ -62,6 +66,8 @@ declare const fullApi: ApiFromModules<{
   "lib/appointmentResources": typeof lib_appointmentResources;
   "lib/appointmentRules": typeof lib_appointmentRules;
   "lib/appointmentStaff": typeof lib_appointmentStaff;
+  "lib/assortmentCsv": typeof lib_assortmentCsv;
+  "lib/assortmentImportSchema": typeof lib_assortmentImportSchema;
   "lib/capabilities": typeof lib_capabilities;
   "lib/capabilitySetup": typeof lib_capabilitySetup;
   "lib/catalogAccess": typeof lib_catalogAccess;

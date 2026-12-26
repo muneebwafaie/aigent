@@ -5,10 +5,12 @@ import { capabilitiesValidator } from './lib/capabilities';
 import { productDraftValidator, publishedProductValidator } from './lib/productContent';
 import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSchema';
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
+import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
 
 export default defineSchema({
+  assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
   inquiryForms, inquirySubmissions,
   products: defineTable({
