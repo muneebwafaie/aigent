@@ -53,7 +53,9 @@ try {
     await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
     await page.getByLabel('Email address', { exact: true }).fill(business.email);
     stage = 'hosted email code request';
+    const codeSent = page.waitForResponse(response => response.url().includes('/prepare_first_factor') && response.request().method() === 'POST' && response.ok());
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await codeSent;
     stage = 'hosted email code submission';
     await page.getByRole('textbox', { name: /code/i }).fill('424242');
     stage = 'hosted exact-origin workspace return';
@@ -108,7 +110,7 @@ try {
   const lastPage = pages.at(-1);
   if (lastPage) {
     try {
-      const state = await lastPage.evaluate(() => ({ path: location.pathname, headings: [...document.querySelectorAll('h1,h2')].map(node => node.textContent), clerkLoaded: !!window.Clerk?.loaded, authenticated: !!window.Clerk?.session }));
+      const state = await lastPage.evaluate(() => ({ path: location.pathname, headings: [...document.querySelectorAll('h1,h2')].map(node => node.textContent), clerkLoaded: !!window.Clerk?.loaded, authenticated: !!window.Clerk?.session, codeErrorVisible: !!document.querySelector('.cl-formFieldErrorText'), alertCount: document.querySelectorAll('[role=alert]').length }));
       console.error('Non-secret browser state:', JSON.stringify(state));
     } catch { /* The browser may already be closed. */ }
   }
