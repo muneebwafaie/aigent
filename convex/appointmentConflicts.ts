@@ -6,6 +6,7 @@ import { requireOwner, requireIdentity } from './lib/access';
 import { appointmentNow } from './lib/appointmentClock';
 import { calendarMinutes, candidates, effectiveService, hasCapacity, localDate, minute, tokenDigest } from './lib/appointmentRules';
 import { settingsFor, commitments } from './lib/appointmentAdmission';
+import { blockedIntervals, overlapsBlock } from './lib/appointmentBlocks';
 import { bookingPolicy } from './lib/appointmentPolicy';
 import type { conflictIssueValidator } from './lib/appointmentConflictSchema';
 
@@ -29,6 +30,7 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
   const committed = booking.protectedEndsAt > now ? await commitments(ctx, businessId, Math.max(booking.startsAt, now), booking.protectedEndsAt) : [];
   const active = committed.some(row => row._id === booking._id);
   let overlaps: { id: Id<'appointments'>; startsAt: number; protectedEndsAt: number }[] = [];
+  let resourceBlocks: { start: number; end: number }[] = [];
   if (active) {
     if (!current) issues.push({ kind: 'service', severity: 'review', message: 'This service is no longer published. The booked service remains confirmed.' });
     else {
@@ -49,6 +51,10 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
     const fitsHours = candidates(date, business.timeZone,
       { ...settings, startSpacingMinutes: 1 }, protectedMinutes, settings.hours, calendar).includes(booking.startsAt);
     if (!fitsHours) issues.push({ kind: 'hours', severity: 'resource', message: 'The full booked interval is outside current business working hours.' });
+    resourceBlocks = await blockedIntervals(ctx, businessId, booking.startsAt, booking.protectedEndsAt);
+    if (overlapsBlock(booking.startsAt, booking.protectedEndsAt, resourceBlocks)) {
+      issues.push({ kind: 'blocks', severity: 'resource', message: 'The full booked interval overlaps a current break or time off.' });
+    }
     if (bookedModel !== (settings.model ?? 'capacity')) issues.push({ kind: 'model', severity: 'resource', message: 'The booked resource model differs from the current scheduling model. The original commitment has not been converted.' });
     if (bookedModel === 'staff') {
       if (!staff) issues.push({ kind: 'staff', severity: 'resource', message: 'The booked staff member is unavailable in this business. The original assignment remains reserved.' });
@@ -75,12 +81,12 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
     timeZone: booking.timeZone, schedulingModel: bookedModel, staffId: booking.staffId, staffName: booking.staffName };
   // A standard digest bounds the review key; this contains no private-link material.
   const staffState = staff ? { id: staff._id, name: staff.name, active: staff.active, serviceIds: staff.serviceIds, hours: staff.hours } : null;
-  const reviewKey = await tokenDigest(JSON.stringify({ policy, current, issues, overlaps, staffState, retainedInterval,
+  const reviewKey = await tokenDigest(JSON.stringify({ policy, current, issues, overlaps, staffState, retainedInterval, resourceBlocks,
     appointmentId, startsAt: booking.startsAt, protectedEndsAt: booking.protectedEndsAt }));
   const acknowledgement = await ctx.db.query('appointmentConflictReviews').withIndex('by_review', q =>
     q.eq('businessId', businessId).eq('appointmentId', appointmentId).eq('reviewKey', reviewKey)).first();
   return { issues, reviewKey, acknowledged: !!acknowledgement, bookingPolicy: booking.bookingPolicy ?? null, active,
-    currentPolicy: policy, retainedInterval,
+    currentPolicy: policy, retainedInterval, resourceBlocks,
     resourceConflict: issues.some(issue => issue.severity === 'resource') };
 }
 
@@ -104,7 +110,7 @@ export const acknowledge = mutation({
     if (!identity) throw new ConvexError('Sign in again to continue.');
     await ctx.db.insert('appointmentConflictReviews', { businessId, appointmentId, reviewKey, note,
       acknowledgedAt: appointmentNow(), acknowledgedBy: identity._id, issues: review.issues,
-      retainedInterval: review.retainedInterval, currentPolicy: review.currentPolicy });
+      retainedInterval: review.retainedInterval, currentPolicy: review.currentPolicy, resourceBlocks: review.resourceBlocks });
   },
 });
 export const history = query({
@@ -115,6 +121,6 @@ export const history = query({
     const result = await ctx.db.query('appointmentConflictReviews').withIndex('by_appointment', q =>
       q.eq('businessId', businessId).eq('appointmentId', appointmentId)).order('desc').paginate(paginationOpts);
     return { ...result, page: result.page.map(row => ({ id: row._id, note: row.note, acknowledgedAt: row.acknowledgedAt,
-      acknowledgedBy: row.acknowledgedBy, issues: row.issues, retainedInterval: row.retainedInterval, currentPolicy: row.currentPolicy })) };
+      acknowledgedBy: row.acknowledgedBy, issues: row.issues, retainedInterval: row.retainedInterval, currentPolicy: row.currentPolicy, resourceBlocks: row.resourceBlocks ?? [] })) };
   },
 });

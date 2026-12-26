@@ -782,4 +782,69 @@ test.describe('Owner deliberately keeps confirmed commitments', () => {
     expect(record).toMatchObject({ staffId, staffName: 'Booked Asha', schedulingModel: 'staff', durationMinutes: 30, afterBufferMinutes: 10, pricePaise: 45000, protectedEndsAt: instant('2030-01-07', '10:40') });
   });
 
+  for (const model of ['capacity', 'staff'] as const) test(`prospective blocks retain website, phone and walk-in commitments in ${model} scheduling`, async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const hostname = `appointment-block-review-${model}.localhost`;
+    const owner = await prepare(page, hostname);
+    await configured(owner, { model, capacity: 1 });
+    const serviceId = await publishedService(owner, 'Protected manual service', null, null);
+    const staffId = model === 'staff' ? await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, name: 'Assigned person', active: true,
+      serviceIds: [serviceId], hours: Array.from({ length: 7 }, (_, i) => ({ closed: i === 0, open: 540, close: 1020 })) }) : undefined;
+    const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+    const context = { businessId: owner.businessId, hostname };
+    const website = await visitor.action(api.appointmentLinks.book, { ...context, serviceId, staffId, startsAt: instant('2030-01-07', '10:00'), visitorName: 'Website protected visitor', phone: '9876543210' });
+    const phoneId = await owner.client.mutation(api.appointmentManual.book, { businessId: owner.businessId, serviceId, staffId, source: 'phone', localStartsAt: '2030-01-07T11:00', visitorName: 'Phone protected visitor', phone: '9876543210' });
+    const walkInId = await owner.client.mutation(api.appointmentManual.book, { businessId: owner.businessId, serviceId, staffId, source: 'walk-in', localStartsAt: '2030-01-07T12:00' });
+    const privatePhone = await owner.client.action(api.appointmentLinks.reissue, { businessId: owner.businessId, appointmentId: phoneId });
+    const weeklyId = await owner.client.mutation(api.appointmentAvailability.addBreak, { businessId: owner.businessId, weekday: 1, open: 630, close: 640 });
+    const timeOffId = await owner.client.mutation(api.appointmentAvailability.addTimeOff, { businessId: owner.businessId, localStartsAt: '2030-01-07T11:30', localEndsAt: '2030-01-07T12:10', note: 'Owner-private resource plan' });
+    await page.reload();
+    const websiteRecord = page.getByRole('article', { name: 'Appointment for Website protected visitor', exact: true });
+    const phoneRecord = page.getByRole('article', { name: 'Appointment for Phone protected visitor', exact: true });
+    const walkInRecord = page.getByRole('article', { name: 'Appointment for Unnamed visitor', exact: true });
+    for (const record of [websiteRecord, phoneRecord, walkInRecord]) {
+      await expect(record.getByText('The full booked interval overlaps a current break or time off.', { exact: false })).toBeVisible();
+    }
+    await expect(phoneRecord.getByText(/^Source: phone/)).toBeVisible();
+    await expect(walkInRecord.getByText(/^Source: walk-in/)).toBeVisible();
+    expect((await owner.client.query(api.appointmentConflicts.inspect, { businessId: owner.businessId, appointmentId: phoneId, currentMinute: now.getTime() })).bookingPolicy).toMatchObject({ model, capacity: 1, timeZone: 'Asia/Kolkata', durationMinutes: 30, afterBufferMinutes: 10 });
+    const review = phoneRecord.getByRole('region', { name: 'Configuration review', exact: true });
+    await review.getByLabel('Review note').fill('Honor the full phone commitment despite the new block.');
+    await review.getByLabel('Keep this appointment and its full protected time').check();
+    await review.getByRole('button', { name: 'Keep booked terms and acknowledge', exact: true }).click();
+    await expect(review.getByText('Resource conflict remains · owner acknowledged', { exact: true })).toBeVisible();
+    await owner.client.mutation(api.appointmentAvailability.remove, { businessId: owner.businessId, blockId: weeklyId });
+    await owner.client.mutation(api.appointmentAvailability.remove, { businessId: owner.businessId, blockId: timeOffId });
+    await expect(review.getByText('No current configuration differences.', { exact: true })).toBeVisible();
+    await owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId, details: { name: 'Protected manual service', description: 'Protected manual service details', durationMinutes: 10, afterBufferMinutes: 0, pricePaise: 90000 } });
+    await owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId, publish: true });
+    const availability = { ...context, serviceId, staffId, date: '2030-01-07', currentMinute: now.getTime() };
+    const starts = await visitor.query(api.appointments.availability, availability);
+    expect(starts).not.toContain(instant('2030-01-07', '10:30'));
+    expect(starts).not.toContain(instant('2030-01-07', '11:30'));
+    expect(starts).not.toContain(instant('2030-01-07', '12:30'));
+    expect(starts).toContain(instant('2030-01-07', '11:40'));
+    const visitors = await browser.newContext();
+    try {
+      const storefront = await visitors.newPage(); await storefront.clock.setFixedTime(now);
+      await storefront.goto(`http://${hostname}:3000`);
+      await storefront.getByRole('button', { name: 'Choose Protected manual service', exact: true }).click();
+      await storefront.getByLabel('Appointment date').fill('2030-01-07');
+      if (model === 'staff') await storefront.getByLabel('Choose staff', { exact: true }).selectOption({ label: 'Assigned person' });
+      await expect(storefront.getByRole('button', { name: '11:30', exact: true })).toHaveCount(0);
+      await storefront.getByRole('button', { name: '11:40', exact: true }).click();
+      await storefront.getByLabel('Your name').fill('New website settings visitor'); await storefront.getByLabel('Phone number').fill('9876543210');
+      await storefront.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
+      await expect(storefront.getByText('10 minutes · ₹900.00', { exact: true })).toBeVisible();
+      await openPrivate(storefront, `http://localhost:3000/appointment#${new URLSearchParams({ businessId: owner.businessId, ...privatePhone })}`);
+      await expect(storefront.getByText('30 minutes · ₹450.00', { exact: true })).toBeVisible();
+    } finally { await visitors.close(); }
+    expect(await visitor.query(api.appointments.privateView, { businessId: owner.businessId, ...website })).toMatchObject({ durationMinutes: 30, pricePaise: 45000, startsAt: instant('2030-01-07', '10:00'), status: 'confirmed' });
+    const records = (await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page;
+    expect(records.find(row => row.appointmentId === phoneId)).toMatchObject({ source: 'phone', durationMinutes: 30, afterBufferMinutes: 10, pricePaise: 45000, protectedEndsAt: instant('2030-01-07', '11:40') });
+    expect(records.find(row => row.appointmentId === walkInId)).toMatchObject({ source: 'walk-in', durationMinutes: 30, afterBufferMinutes: 10, protectedEndsAt: instant('2030-01-07', '12:40') });
+    const history = await owner.client.query(api.appointmentConflicts.history, { businessId: owner.businessId, appointmentId: phoneId, paginationOpts: { numItems: 5, cursor: null } });
+    expect(history.page[0]).toMatchObject({ resourceBlocks: [{ start: instant('2030-01-07', '11:30'), end: instant('2030-01-07', '12:10') }], retainedInterval: { startsAt: instant('2030-01-07', '11:00'), protectedEndsAt: instant('2030-01-07', '11:40') } });
+  });
+
 });

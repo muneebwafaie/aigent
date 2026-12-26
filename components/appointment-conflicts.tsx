@@ -27,7 +27,7 @@ function Review(props: Reference) {
       <p className="status">{review.resourceConflict ? review.acknowledged ? 'Resource conflict remains · owner acknowledged' : 'Resource conflict · review required' : review.acknowledged ? 'Booked terms retained · review acknowledged' : 'Review required'}</p>
       <ul>{review.issues.map(issue => <li key={issue.kind}>{issue.severity === 'resource' && <strong>Resource conflict: </strong>}{issue.message}</li>)}</ul>
       <p>Keep the agreed service, price and full protected time. To change the appointment, reschedule or cancel it explicitly. Changing settings or acknowledging this review never moves, extends, cancels or releases a booking.</p>
-      {review.resourceConflict && <p>To clear the resource conflict, restore suitable hours, capacity or the booked staff member's availability and eligibility, or deliberately reschedule or cancel the affected appointment. Acknowledgement records your plan while the conflict stays visible.</p>}
+      {review.resourceConflict && <p>To clear the resource conflict, restore suitable hours, capacity or the booked staff member's availability and eligibility, review overlapping breaks/time off, or deliberately reschedule or cancel the affected appointment. Acknowledgement records your plan while the conflict stays visible.</p>}
       {!review.acknowledged && <Acknowledge key={review.reviewKey} reference={props} review={review} />}
     </>}
     <details><summary>Booked admission policy</summary>{review.bookingPolicy ? <>
@@ -63,6 +63,7 @@ function History(props: Reference) {
       <ul>{row.issues.map(issue => <li key={issue.kind}>{issue.message}</li>)}</ul>
       <p>Retained start: {appointmentTime(row.retainedInterval.startsAt, row.retainedInterval.timeZone)} · Protected until {appointmentTime(row.retainedInterval.protectedEndsAt, row.retainedInterval.timeZone)}</p>
       {row.retainedInterval.staffName && <p>Retained staff: {row.retainedInterval.staffName}</p>}
+      {!!row.resourceBlocks.length && <><p>Reviewed unavailable intervals</p><ul>{row.resourceBlocks.map((block, i) => <li key={i}>{appointmentTime(block.start, row.currentPolicy.timeZone)} to {appointmentTime(block.end, row.currentPolicy.timeZone)}</li>)}</ul></>}
       <details><summary>Reviewed settings</summary><p>{`Model: ${row.currentPolicy.model}${row.currentPolicy.model === 'capacity' ? ` · Capacity: ${row.currentPolicy.capacity}` : ''} · Time zone: ${row.currentPolicy.timeZone}`}</p>
         <ul>{row.currentPolicy.hours.map((hours, i) => <li key={i}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}: {hours.closed ? 'Closed' : `${clock(hours.open)}–${clock(hours.close)}`}</li>)}</ul>
         {row.currentPolicy.staffHours && <><p>Reviewed staff hours</p><ul>{row.currentPolicy.staffHours.map((hours, i) => <li key={i}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}: {hours.closed ? 'Closed' : `${clock(hours.open)}–${clock(hours.close)}`}</li>)}</ul></>}

@@ -19,5 +19,6 @@ export const appointmentConflictReviews = defineTable({
   note: v.string(), acknowledgedAt: v.number(), acknowledgedBy: v.id('identities'),
   issues: v.array(conflictIssueValidator),
   retainedInterval: retainedIntervalValidator, currentPolicy: bookingPolicyValidator,
+  resourceBlocks: v.optional(v.array(v.object({ start: v.number(), end: v.number() }))),
 }).index('by_appointment', ['businessId', 'appointmentId'])
   .index('by_review', ['businessId', 'appointmentId', 'reviewKey']);
