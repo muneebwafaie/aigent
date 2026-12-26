@@ -8,6 +8,8 @@ import type { Id, Doc } from '@/convex/_generated/dataModel';
 import type { ServiceDetails } from '@/convex/lib/appointmentRules';
 import { appointmentLink, appointmentTime, AppointmentDetails } from './appointment-details';
 
+import { AppointmentStaff } from './appointment-staff';
+
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function failure(error: unknown) { return error instanceof ConvexError && typeof error.data === 'string' ? error.data : 'Unable to save. Check your connection and owner access, then try again.'; }
 function clock(minutes: number) { return `${Math.floor(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}`; }
@@ -18,7 +20,11 @@ function minutes(value: FormDataEntryValue | null) {
   return minute < 60 ? hour * 60 + minute : NaN;
 }
 export function AppointmentOwnerPanel({ businessId, recordsOnly = false }: { businessId: Id<'businesses'>; recordsOnly?: boolean }) {
-  return <div id="appointment-management">{!recordsOnly && <><AppointmentSettings businessId={businessId} /><OwnerServices businessId={businessId} /></>}<OwnerAppointments businessId={businessId} /></div>;
+  return <div id="appointment-management">{!recordsOnly && <><AppointmentSettings businessId={businessId} /><OwnerServices businessId={businessId} /><StaffSetup businessId={businessId} /></>}<OwnerAppointments businessId={businessId} /></div>;
+}
+function StaffSetup({ businessId }: { businessId: Id<'businesses'> }) {
+  const settings = useQuery(api.appointments.getSettings, { businessId });
+  return settings?.model === 'staff' ? <AppointmentStaff businessId={businessId} /> : null;
 }
 function AppointmentSettings({ businessId }: { businessId: Id<'businesses'> }) {
   const settings = useQuery(api.appointments.getSettings, { businessId });
@@ -29,17 +35,19 @@ function AppointmentSettings({ businessId }: { businessId: Id<'businesses'> }) {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setMessage('');
     try {
-      await saveSettings({ businessId, timeZone: String(form.get('timeZone')), capacity: Number(form.get('capacity')),
+      await saveSettings({ businessId, timeZone: String(form.get('timeZone')), model: String(form.get('model')) as 'capacity' | 'staff', capacity: Number(form.get('capacity')),
         durationMinutes: Number(form.get('durationMinutes')), afterBufferMinutes: Number(form.get('afterBufferMinutes')),
         startSpacingMinutes: Number(form.get('startSpacingMinutes')), minimumNoticeMinutes: Number(form.get('minimumNoticeMinutes')), horizonDays: Number(form.get('horizonDays')),
         hours: days.map((_, i) => ({ closed: !form.has(`open-${i}`), open: minutes(form.get(`start-${i}`)), close: minutes(form.get(`end-${i}`)) })) });
       setMessage('Appointment settings saved.');
     } catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
   }
-  return <section className="card" aria-label="Appointment settings"><h4>Shared capacity and working hours</h4>
-    <p>One shared concurrent pool across all services. Each booking is for one visitor and one service, without staff selection.</p>
-    <p>Changes apply to new bookings immediately. Existing appointments keep their booked details and protected time. Review existing commitments before reducing capacity or hours.</p>
+  return <section className="card" aria-label="Appointment settings"><h4>Scheduling model and working hours</h4>
+    <p>Choose one model for this business. Capacity uses one shared pool across services. Staff uses eligible individual calendars; visitors choose a person or any available person.</p>
+    <p>Changes apply to new bookings immediately. Existing appointments keep their booked details and protected time. Review existing commitments before reducing capacity or hours. Switching models is blocked until all confirmed appointments and their buffers have finished or been explicitly cancelled.</p>
     <form key={JSON.stringify({ ...settings, hasBookings: undefined })} onSubmit={save}>
+      <label htmlFor={`appointment-model-${businessId}`}>Scheduling model</label><select id={`appointment-model-${businessId}`} name="model" defaultValue={settings.model ?? 'capacity'}><option value="capacity">Shared capacity</option><option value="staff">Bookable staff</option></select>
+      <p>Shared concurrent capacity applies only in capacity mode.</p>
       <label>Business time zone<input name="timeZone" defaultValue={settings.timeZone} required maxLength={100} /></label>
       <div className="grid">{([
         ['capacity', 'Shared concurrent capacity', 1, 100], ['durationMinutes', 'Default duration (minutes)', 1, 720],

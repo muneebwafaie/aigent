@@ -29,12 +29,17 @@ function Booking({ business }: { business: Context }) {
   </section>;
 }
 function BookingForm({ business, service, confirmed }: { business: Context; service: Service; confirmed: (access: Access) => void }) {
+  const [staffId, setStaffId] = useState<Id<'appointmentStaff'> | undefined>();
+  const options = useQuery(api.appointments.staffOptions, { ...business, serviceId: service.serviceId });
   const [date, setDate] = useState(() => localDate(Date.now(), service.timeZone));
   const [currentMinute, setCurrentMinute] = useState(() => Math.ceil(Date.now() / 60_000) * 60_000);
   const [start, setStart] = useState<number | null>(null);
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const book = useAction(api.appointmentLinks.book);
-  const slots = useQuery(api.appointments.availability, date ? { ...business, serviceId: service.serviceId, date, currentMinute } : 'skip');
+  const slots = useQuery(api.appointments.availability, date ? { ...business, serviceId: service.serviceId, date, currentMinute, staffId } : 'skip');
+  useEffect(() => {
+    if (options && staffId && (options.model !== 'staff' || !options.staff.some(person => person.staffId === staffId))) { setStaffId(undefined); setStart(null); }
+  }, [options, staffId]);
   useEffect(() => {
     const timer = setInterval(() => setCurrentMinute(Math.ceil(Date.now() / 60_000) * 60_000), 15_000);
     return () => clearInterval(timer);
@@ -50,11 +55,12 @@ function BookingForm({ business, service, confirmed }: { business: Context; serv
   };
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (start === null) return; const form = new FormData(event.currentTarget); setBusy(true); setMessage('');
-    try { confirmed(await book({ ...business, serviceId: service.serviceId, startsAt: start, visitorName: String(form.get('visitorName')), phone: String(form.get('phone')) })); }
+    try { confirmed(await book({ ...business, serviceId: service.serviceId, startsAt: start, staffId, visitorName: String(form.get('visitorName')), phone: String(form.get('phone')) })); }
     catch (error) { setMessage(error instanceof ConvexError && typeof error.data === 'string' ? error.data : 'Unable to confirm. Check your connection and try again.'); setStart(null); }
     finally { setBusy(false); }
   }
   return <form className="card" onSubmit={submit}><h4>Choose a time for {service.name}</h4><p>All dates and times use {service.timeZone}.</p>
+    {options?.model === 'staff' && <><label htmlFor={`appointment-staff-${service.serviceId}`}>Choose staff</label><select id={`appointment-staff-${service.serviceId}`} value={staffId ?? ''} onChange={event => { setStaffId(event.target.value ? event.target.value as Id<'appointmentStaff'> : undefined); setStart(null); }}><option value="">Any available person</option>{options.staff.map(person => <option key={person.staffId} value={person.staffId}>{person.name}</option>)}</select></>}
     <label>Appointment date<input type="date" value={date} required onChange={event => { setDate(event.target.value); setStart(null); }} /></label>
     <fieldset disabled={busy}><legend>Available starts</legend>{slots === undefined ? <p role="status">Checking availability…</p> : !slots.length ? <p>No available times on this date. Choose another date or contact the business.</p> : <div className="actions">{slots.map(slot => <button type="button" className={start === slot ? '' : 'secondary'} key={slot} aria-pressed={start === slot} onClick={() => setStart(slot)}>{label(slot)}</button>)}</div>}</fieldset>
     <label>Your name<input name="visitorName" autoComplete="name" required maxLength={120} /></label>
