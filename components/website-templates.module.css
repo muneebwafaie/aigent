@@ -1,0 +1,18 @@
+.frame { container-type: inline-size; }
+.layout, .introduction, .details, .sections { min-width: 0; }
+.studio .layout { display: grid; gap: 2rem; }
+.studio .introduction { border-top: 6px solid var(--site-accent); padding-top: 1.5rem; }
+.studio .sections > section { border-top: 1px solid var(--site-accent); margin: 0 0 2rem; }
+.studio .sections img { aspect-ratio: 16 / 9; border-radius: 0; }
+.studio .sections > :global(.website-section-callout) { border: 0; border-left: 6px solid var(--site-accent); border-radius: 0; padding: 1.5rem; background: color-mix(in srgb, var(--site-accent) 8%, transparent); }
+.editorial .introduction { text-align: center; border-block: 3px solid var(--site-accent); padding-block: 2rem; margin-bottom: 2rem; }
+.editorial .introduction h1 { max-width: none; letter-spacing: -.025em; }
+.editorial .introduction p, .editorial .introduction img { margin-inline: auto; }
+.editorial .sections { display: grid; gap: 1.5rem; counter-reset: story; }
+.editorial .sections > section { min-width: 0; margin: 0; padding: 1.5rem; border: 1px solid var(--site-accent); border-top-width: 5px; border-radius: 0; counter-increment: story; }
+.editorial .sections > section::before { content: counter(story, decimal-leading-zero); display: block; color: var(--site-accent); font-size: .8rem; letter-spacing: .12em; }
+.editorial .sections img { border-radius: 0; }
+@container (min-width: 640px) {
+  .studio .layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: clamp(2rem, 5cqw, 4rem); }
+  .editorial .sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
