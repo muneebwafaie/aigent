@@ -8,7 +8,9 @@
  * @module
  */
 
+import type * as appointmentAvailability from "../appointmentAvailability.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
+import type * as appointmentManual from "../appointmentManual.js";
 import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
 import type * as assortmentImports from "../assortmentImports.js";
@@ -18,6 +20,8 @@ import type * as customers from "../customers.js";
 import type * as forms from "../forms.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
+import type * as lib_appointmentAdmission from "../lib/appointmentAdmission.js";
+import type * as lib_appointmentBlocks from "../lib/appointmentBlocks.js";
 import type * as lib_appointmentClock from "../lib/appointmentClock.js";
 import type * as lib_appointmentResources from "../lib/appointmentResources.js";
 import type * as lib_appointmentRules from "../lib/appointmentRules.js";
@@ -55,7 +59,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  appointmentAvailability: typeof appointmentAvailability;
   appointmentLinks: typeof appointmentLinks;
+  appointmentManual: typeof appointmentManual;
   appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
   assortmentImports: typeof assortmentImports;
@@ -65,6 +71,8 @@ declare const fullApi: ApiFromModules<{
   forms: typeof forms;
   http: typeof http;
   "lib/access": typeof lib_access;
+  "lib/appointmentAdmission": typeof lib_appointmentAdmission;
+  "lib/appointmentBlocks": typeof lib_appointmentBlocks;
   "lib/appointmentClock": typeof lib_appointmentClock;
   "lib/appointmentResources": typeof lib_appointmentResources;
   "lib/appointmentRules": typeof lib_appointmentRules;
