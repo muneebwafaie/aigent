@@ -139,6 +139,7 @@ try {
   await symlink(join(root, 'node_modules'), join(fixture, 'node_modules'), 'dir');
   checkRunning();
   backend = spawn(process.execPath, [convexCli, 'dev'], { cwd: fixture, env: localEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  console.log(`Isolated fixture ${fixture}; backend launcher PID ${backend.pid}.`);
   let backendLog = '';
   backend.stdout.on('data', chunk => { backendLog = (backendLog + chunk).slice(-16000); });
   backend.stderr.on('data', chunk => { backendLog = (backendLog + chunk).slice(-16000); });
@@ -179,6 +180,7 @@ try {
       CLERK_E2E_IDENTITIES: statePath, OWNER_ORIGIN: 'http://localhost:3000',
     },
   });
+  console.log(`Playwright runner PID ${runner.pid}.`);
   forwardSafeLogs(runner.stdout, process.stdout);
   forwardSafeLogs(runner.stderr, process.stderr);
   process.exitCode = await new Promise(resolve => runner.once('exit', code => resolve(interrupted ? 130 : code ?? 1)));
