@@ -3,6 +3,7 @@ import { ConvexError, v, type Infer } from 'convex/values';
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
 export const hoursValidator = v.array(v.object({ closed: v.boolean(), open: v.number(), close: v.number() }));
+export const schedulingModel = v.union(v.literal('capacity'), v.literal('staff'));
 export const settingsFields = {
   capacity: v.number(), durationMinutes: v.number(), afterBufferMinutes: v.number(),
   startSpacingMinutes: v.number(), minimumNoticeMinutes: v.number(), horizonDays: v.number(), hours: hoursValidator,
@@ -12,13 +13,13 @@ export const serviceValidator = v.object({
   durationMinutes: v.union(v.number(), v.null()), afterBufferMinutes: v.union(v.number(), v.null()),
 });
 export type ServiceDetails = Infer<typeof serviceValidator>;
-export type AppointmentSettings = { capacity: number; durationMinutes: number; afterBufferMinutes: number; startSpacingMinutes: number; minimumNoticeMinutes: number; horizonDays: number; hours: Infer<typeof hoursValidator> };
+export type AppointmentSettings = { model?: 'capacity' | 'staff'; capacity: number; durationMinutes: number; afterBufferMinutes: number; startSpacingMinutes: number; minimumNoticeMinutes: number; horizonDays: number; hours: Infer<typeof hoursValidator> };
 export const bookingArgs = {
   businessId: v.id('businesses'), hostname: v.string(), serviceId: v.id('appointmentServices'),
-  startsAt: v.number(), visitorName: v.string(), phone: v.string(),
+  startsAt: v.number(), visitorName: v.string(), phone: v.string(), staffId: v.optional(v.id('appointmentStaff')),
 };
 export function defaultSettings(): AppointmentSettings {
-  return { capacity: 1, durationMinutes: 30, afterBufferMinutes: 0, startSpacingMinutes: 15, minimumNoticeMinutes: 60, horizonDays: 30,
+  return { model: 'capacity', capacity: 1, durationMinutes: 30, afterBufferMinutes: 0, startSpacingMinutes: 15, minimumNoticeMinutes: 60, horizonDays: 30,
     hours: Array.from({ length: 7 }, (_, i) => ({ closed: i === 0, open: 540, close: 1020 })) };
 }
 function integer(value: number, min: number, max: number) { return Number.isInteger(value) && value >= min && value <= max; }
@@ -49,22 +50,31 @@ export function localDate(startsAt: number, timeZone: string) {
   const part = (key: string) => parts.find(p => p.type === key)!.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
-// Scan real instants, not parsed wall times: gaps disappear and repeated DST times stay distinct.
-export function candidates(date: string, timeZone: string, settings: AppointmentSettings, protectedMinutes: number) {
+// Convert each real minute once per request. Reuse across staff calendars; DST gaps
+// disappear and repeated wall times remain separate instants.
+export function calendarMinutes(date: string, timeZone: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ConvexError('Choose a valid appointment date.');
   const midnight = Date.parse(`${date}T00:00:00Z`);
   if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date) throw new ConvexError('Choose a valid appointment date.');
-  const hours = settings.hours[new Date(midnight).getUTCDay()];
-  if (hours.closed) return [];
   const formatter = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const windows: { start: number; end: number }[] = [];
-  const starts: number[] = [];
+  const result: { time: number; wallMinute: number }[] = [];
   for (let time = midnight - 14 * 60 * minute; time < midnight + 38 * 60 * minute; time += minute) {
     const parts = formatter.formatToParts(time);
     const part = (key: string) => parts.find(p => p.type === key)!.value;
-    if (`${part('year')}-${part('month')}-${part('day')}` !== date) continue;
-    const wallMinute = Number(part('hour')) * 60 + Number(part('minute'));
-    if (wallMinute < hours.open || wallMinute >= hours.close) continue;
+    if (`${part('year')}-${part('month')}-${part('day')}` === date) result.push({ time, wallMinute: Number(part('hour')) * 60 + Number(part('minute')) });
+  }
+  return result;
+}
+export function candidates(date: string, timeZone: string, settings: AppointmentSettings, protectedMinutes: number,
+    resourceHours = settings.hours, calendar = calendarMinutes(date, timeZone)) {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const hours = settings.hours[weekday];
+  const resource = resourceHours[weekday];
+  if (hours.closed || resource.closed) return [];
+  const windows: { start: number; end: number }[] = [];
+  const starts: number[] = [];
+  for (const { time, wallMinute } of calendar) {
+    if (wallMinute < Math.max(hours.open, resource.open) || wallMinute >= Math.min(hours.close, resource.close)) continue;
     const last = windows.at(-1);
     if (last?.end === time) last.end += minute;
     else windows.push({ start: time, end: time + minute });
