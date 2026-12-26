@@ -21,6 +21,7 @@ import type * as lib_hostname from "../lib/hostname.js";
 import type * as lib_mediaAccess from "../lib/mediaAccess.js";
 import type * as lib_productContent from "../lib/productContent.js";
 import type * as lib_siteContent from "../lib/siteContent.js";
+import type * as lib_siteTemplates from "../lib/siteTemplates.js";
 import type * as media from "../media.js";
 import type * as operators from "../operators.js";
 import type * as products from "../products.js";
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mediaAccess": typeof lib_mediaAccess;
   "lib/productContent": typeof lib_productContent;
   "lib/siteContent": typeof lib_siteContent;
+  "lib/siteTemplates": typeof lib_siteTemplates;
   media: typeof media;
   operators: typeof operators;
   products: typeof products;
