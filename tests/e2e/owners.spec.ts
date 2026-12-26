@@ -66,6 +66,7 @@ test('revoking owner membership removes an active workspace and denies later dir
   await page.goto(`/dashboard/${b.businessId}`);
   await expect(page.getByRole('heading', { name: 'Bela Salon', exact: true })).toBeVisible();
   const client = await directClient(page);
+  const otherBusinesses = (await client.query(api.workspaces.list, {})).filter(business => business._id !== b.businessId);
   try {
     await ownerAccess(b, false);
     await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toBeVisible();
@@ -73,6 +74,13 @@ test('revoking owner membership removes an active workspace and denies later dir
     await expect(client.query(api.workspaces.get, { businessId: b.businessId as Id<'businesses'> })).rejects.toThrow(/unavailable to your account/);
     await expect(client.mutation(api.workspaces.rename, { businessId: b.businessId as Id<'businesses'>, name: 'Revoked write' })).rejects.toThrow(/unavailable to your account/);
     await page.getByRole('link', { name: 'Your workspaces', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'No workspace connected' })).toBeVisible();
+    await expect(page).toHaveURL('/dashboard');
+    await expect(client.query(api.workspaces.list, {})).resolves.toEqual(otherBusinesses);
+    await expect(page.locator(`a[href="/dashboard/${b.businessId}"]`)).toHaveCount(0);
+    if (!otherBusinesses.length) await expect(page.getByRole('heading', { name: 'No workspace connected' })).toBeVisible();
+    else {
+      await expect(page.getByRole('heading', { name: 'Your workspaces', exact: true })).toBeVisible();
+      for (const business of otherBusinesses) await expect(page.locator(`a[href="/dashboard/${business._id}"]`)).toBeVisible();
+    }
   } finally { await ownerAccess(b, true); }
 });

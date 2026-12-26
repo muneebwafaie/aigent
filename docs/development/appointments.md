@@ -1,4 +1,6 @@
-# Shared capacity appointments (#20)
+# Appointments
+
+The shared-capacity foundation below is extended by [staff scheduling](staff-scheduling.md) (#21).
 
 The approved test seam is the actual owner dashboard, anonymous published storefront and private appointment view against isolated persisted Convex. Direct calls to these same public application interfaces cover contention and authorization that cannot reliably be orchestrated by clicking.
 
@@ -12,7 +14,7 @@ Input bounds are capacity 1–100, start spacing 5–240 minutes, notice 0–43,
 
 ## Publication, snapshots and private access
 
-Services have stable IDs and separate draft/published details. Saving a service draft does not change its live version; publication and withdrawal are explicit. Settings take effect for new bookings immediately. Confirmed appointments retain the published website title/contact, service name/details and price, duration, buffer, time zone, start and end instants, and phone-first visitor contact. Configuration changes never move/cancel commitments or shorten their protection. Staff, manual bookings/breaks/time off, cancellation/rescheduling, conflict-resolution workflows and payments belong to subsequent tickets.
+Services have stable IDs and separate draft/published details. Saving a service draft does not change its live version; publication and withdrawal are explicit. Settings take effect for new bookings immediately. Confirmed appointments retain the published website title/contact, service name/details and price, duration, buffer, time zone, start and end instants, and phone-first visitor contact. Configuration changes never move/cancel commitments or shorten their protection. Staff selection is documented in the staff-scheduling extension. Manual bookings/breaks/time off, cancellation/rescheduling, conflict-resolution workflows and payments have dedicated subsequent tickets.
 
 Private links grant read access only to one appointment in one business. A record ID is insufficient. A standard secure 256-bit random bearer secret is generated server-side; only its SHA-256 digest is stored. The fragment keeps the secret out of server request URLs/referrers. Private views survive capability withdrawal and hostname changes; they do not depend on storefront publication. Invalid, mismatched and revoked links return the same unavailable state without contact details. Active owners can revoke or reissue links; reissue immediately invalidates the old secret and displays the replacement for manual sharing. No automatic delivery/recovery provider is selected.
 
@@ -47,4 +49,4 @@ The combined production-mode run included integration `92dacbe0f845af8063bd85787
 
 Red/green checks observed the missing owner setup, the private workspace name being used instead of the published business title, ambiguous repeated-hour labels when the other occurrence was full, and white appointment text on a white Studio card. Their corresponding workflows passed after the fixes. An earlier integrated run also exposed temporary appointment fixture memberships in the shared test owner's workspace list; per-test revocation now preserves the existing expiry and membership-revocation tests. All test businesses/data are confined to the isolated backend, and the wrapper cleans its dedicated Clerk identities and local resources. No lasting server or deployment is required.
 
-The preview's operator-only smoke cleanup now refuses businesses containing appointment settings, service drafts or appointments, protecting those records from orphaning. That hosted-only cleanup guard was typechecked/reviewed and was not invoked; this feature task neither deployed nor changed hosted resources. Staff scheduling, breaks/time off/manual entry, cancellation/rescheduling, conflict resolution and payments remain their assigned subsequent tickets. No remaining #20 behavioral gap or extra manual acceptance gate is identified.
+The preview's operator-only smoke cleanup now refuses businesses containing appointment settings, service drafts or appointments, protecting those records from orphaning. That hosted-only cleanup guard was typechecked/reviewed and was not invoked; this feature task neither deployed nor changed hosted resources. Staff scheduling is implemented in the linked extension. Breaks/time off/manual entry, cancellation/rescheduling, conflict resolution and payments remain their assigned subsequent tickets. No remaining #20 behavioral gap or extra manual acceptance gate is identified.

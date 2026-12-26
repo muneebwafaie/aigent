@@ -10,6 +10,7 @@ import type { Id } from '@/convex/_generated/dataModel';
 import { OwnerWorkspace } from './workspace';
 import { OnlineStock } from './online-stock';
 import { ImageUpload, PrivateImage } from './website-images';
+import { AssortmentPhotoUpload, AssortmentTools } from './assortment';
 
 type Draft = FunctionReturnType<typeof api.products.get>;
 type Variant = { id?: Id<'productVariants'>; size: string; color: string; price: string };
@@ -37,6 +38,8 @@ function Catalog({ businessId }: { businessId: Id<'businesses'> }) {
     <p>Prepare your online assortment. Photos and listings do not allocate stock. Open a saved product to maintain its online allocation.</p>
     <p>Published listings appear when merchandise sales are published on your website.</p>
     <button onClick={() => setSelected('new')}>New product</button>
+    <AssortmentPhotoUpload businessId={businessId} mediaBase={website.mediaBase} />
+    <AssortmentTools businessId={businessId} mediaBase={website.mediaBase} products={results} />
     <section aria-label="Product drafts"><h2>Your assortment</h2>
       {results.map(p => <div className="card" key={p.productId}>
         <h3>{p.name || 'Untitled product'}</h3>

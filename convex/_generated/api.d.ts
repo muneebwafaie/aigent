@@ -10,6 +10,7 @@
 
 import type * as appointmentConflicts from "../appointmentConflicts.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
+import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
 import type * as capabilities from "../capabilities.js";
 import type * as customerImports from "../customerImports.js";
@@ -20,7 +21,9 @@ import type * as lib_access from "../lib/access.js";
 import type * as lib_appointmentClock from "../lib/appointmentClock.js";
 import type * as lib_appointmentConflictSchema from "../lib/appointmentConflictSchema.js";
 import type * as lib_appointmentPolicy from "../lib/appointmentPolicy.js";
+import type * as lib_appointmentResources from "../lib/appointmentResources.js";
 import type * as lib_appointmentRules from "../lib/appointmentRules.js";
+import type * as lib_appointmentStaff from "../lib/appointmentStaff.js";
 import type * as lib_capabilities from "../lib/capabilities.js";
 import type * as lib_capabilitySetup from "../lib/capabilitySetup.js";
 import type * as lib_catalogAccess from "../lib/catalogAccess.js";
@@ -51,6 +54,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   appointmentConflicts: typeof appointmentConflicts;
   appointmentLinks: typeof appointmentLinks;
+  appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
   capabilities: typeof capabilities;
   customerImports: typeof customerImports;
@@ -61,7 +65,9 @@ declare const fullApi: ApiFromModules<{
   "lib/appointmentClock": typeof lib_appointmentClock;
   "lib/appointmentConflictSchema": typeof lib_appointmentConflictSchema;
   "lib/appointmentPolicy": typeof lib_appointmentPolicy;
+  "lib/appointmentResources": typeof lib_appointmentResources;
   "lib/appointmentRules": typeof lib_appointmentRules;
+  "lib/appointmentStaff": typeof lib_appointmentStaff;
   "lib/capabilities": typeof lib_capabilities;
   "lib/capabilitySetup": typeof lib_capabilitySetup;
   "lib/catalogAccess": typeof lib_catalogAccess;
