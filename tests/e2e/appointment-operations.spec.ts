@@ -126,6 +126,9 @@ test('scripted website visitor is attended and paid while its saved buffer and h
     const access = Object.fromEntries(new URLSearchParams(href!.split('#')[1]));
     const privateView = await anonymous.query(api.appointments.privateView, { businessId: access.businessId, appointmentId: access.appointmentId, token: access.token });
     expect(Object.keys(privateView!).some(key => /receipt|refund|note|recordedBy/i.test(key))).toBe(false);
+    const terminalAccess = { businessId: access.businessId, appointmentId: access.appointmentId, token: access.token, expectedVersion: 1 };
+    await expect(anonymous.mutation(api.appointmentChanges.cancel, terminalAccess).then(() => undefined)).rejects.toThrow(/Only a confirmed appointment/);
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...terminalAccess, startsAt: instant('12:00') }).then(() => undefined)).rejects.toThrow(/Completed or no-show/);
   } finally { await context.close(); }
 });
 
