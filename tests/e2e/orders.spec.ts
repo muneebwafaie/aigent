@@ -358,7 +358,7 @@ test('saved snapshots and retry identity survive publication changes; private li
     expect(await anonymous.query(api.orders.privateView, access)).toBeNull();
     await page.reload();
     await count(page.getByRole('link', { name: 'Replacement private order link' }), 0);
-    await containsText(record, 'Private viewing link active.');
+    await containsText(record, 'Private management link active.');
     // Do not leak private details for an ID/reference-only browser link.
     await openPrivate(visitor, `http://localhost:3000/order#${new URLSearchParams({ businessId: shop.businessId, orderId: one.orderId })}`);
     await visible(visitor.getByRole('heading', { name: 'Order link unavailable' }));
@@ -403,6 +403,7 @@ test('order APIs independently enforce active owner access and actual variant re
     await expect(b.client.mutation(api.orders.revokeLink, { businessId: b.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Order unavailable/);
     await expect(b.client.action(api.orderLinks.reissue, { businessId: b.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Order unavailable/);
     expect(await anonymous.query(api.orders.privateView, { businessId: b.businessId, orderId: order.orderId, token })).toBeNull();
+    await expect(anonymous.mutation(api.orderAdjustments.requestCancellation, { businessId: b.businessId, orderId: order.orderId, token, reason: 'Wrong business' }).then(() => true)).rejects.toThrow(/link unavailable/);
     const hidden = await a.client.mutation(api.products.save, { businessId: a.businessId, name: 'Hidden draft', description: '', variants: [{ size: 'Secret', color: 'Hidden' }] });
     const rejected = [
       { ...args, hostname: b.hostname }, { ...args, hostname: 'unknown.localhost' },
@@ -426,7 +427,33 @@ test('order APIs independently enforce active owner access and actual variant re
     expect((await anonymous.query(api.orders.privateView, { businessId: a.businessId, orderId: order.orderId, token }))?.acceptanceStatus).toBe('accepted');
     await a.client.mutation(api.orders.fulfill, { businessId: a.businessId, orderId: order.orderId });
     await a.client.mutation(api.orders.recordReceipt, { businessId: a.businessId, ...receipt });
+    const paidOrder = (await a.client.query(api.orders.ownerList, { businessId: a.businessId, paginationOpts })).page[0];
+    const returnCommand = { businessId: a.businessId, orderId: order.orderId, reason: 'Owner full return', operationId: crypto.randomUUID() };
+    const restockCommand = { businessId: a.businessId, orderId: order.orderId, note: 'Sellable full return', operationId: crypto.randomUUID() };
+    const refundApproval = { ...returnCommand, receiptId: paidOrder.receiptAudit!.receiptId, amountPaise: 120050, operationId: crypto.randomUUID() };
+    const refundCommand = { businessId: a.businessId, ...receipt, operationId: crypto.randomUUID() };
+    await a.client.mutation(api.orderAdjustments.approveReturn, returnCommand);
+    await a.client.mutation(api.orderAdjustments.approveRefund, refundApproval);
+    await a.client.mutation(api.orderAdjustments.recordRefund, refundCommand);
+    await a.client.mutation(api.orderAdjustments.restockReturn, restockCommand);
+    async function deniedAdjustments(client: ConvexHttpClient, businessId: Id<'businesses'>, pattern: RegExp) {
+      for (const action of [
+        () => client.mutation(api.orderAdjustments.resolveCancellation, { ...returnCommand, businessId, decision: 'confirm' }),
+        () => client.mutation(api.orderAdjustments.approveReturn, { ...returnCommand, businessId }),
+        () => client.mutation(api.orderAdjustments.restockReturn, { ...restockCommand, businessId }),
+        () => client.mutation(api.orderAdjustments.approveRefund, { ...refundApproval, businessId }),
+        () => client.mutation(api.orderAdjustments.recordRefund, { ...refundCommand, businessId }),
+      ]) await expect(action().then(() => true)).rejects.toThrow(pattern);
+    }
+    for (const [client, businessId] of [[anonymous, a.businessId], [outsider, a.businessId], [b.client, a.businessId], [a.client, b.businessId]] as const) {
+      await deniedAdjustments(client, businessId, /Sign in again|unavailable/);
+      await expect(client.query(api.orderAdjustments.refundHistory, { businessId, paginationOpts }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
+    }
+    await deniedAdjustments(b.client, b.businessId, /Order unavailable/);
+    expect((await b.client.query(api.orderAdjustments.refundHistory, { businessId: b.businessId, paginationOpts })).page).toHaveLength(0);
     await ownerAccess(a.owner, false);
+    await deniedAdjustments(a.client, a.businessId, /unavailable/);
+    await expect(a.client.query(api.orderAdjustments.refundHistory, { businessId: a.businessId, paginationOpts }).then(() => true)).rejects.toThrow(/unavailable/);
     await expect(a.client.mutation(api.orders.fulfill, { businessId: a.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/unavailable/);
     await expect(a.client.mutation(api.orders.recordReceipt, { businessId: a.businessId, ...receipt }).then(() => true)).rejects.toThrow(/unavailable/);
     for (const operation of [() => a.client.mutation(api.orders.accept, { businessId: a.businessId, orderId: order.orderId }), () => a.client.mutation(api.orders.reject, { businessId: a.businessId, orderId: order.orderId, reason: 'Revoked attempt' }), () => a.client.query(api.orders.ownerList, { businessId: a.businessId, paginationOpts }), () => a.client.query(api.orders.getSettings, { businessId: a.businessId }), () => a.client.mutation(api.orders.saveSettings, { businessId: a.businessId, ...settings }), () => a.client.mutation(api.orders.revokeLink, { businessId: a.businessId, orderId: order.orderId }), () => a.client.action(api.orderLinks.reissue, { businessId: a.businessId, orderId: order.orderId }).then(() => true)]) await expect(operation().then(() => true)).rejects.toThrow(/unavailable/);
@@ -675,4 +702,237 @@ test('real acceptance invalidates reviewed imports and reimport preserves accept
       await containsText(published, 'Available online: 1');
     } finally { await visitors.close(); }
   } finally { await otherOwner.close(); }
+});
+
+
+test('private cancellation request is owner reviewed and releases accepted commitments only once', async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
+  const shop = await prepare(page, request, 'pickup-cancellation.localhost');
+  await shop.client.mutation(api.orders.saveSettings, { businessId: shop.businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Counter pickup' });
+  const visitors = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const visitor = await visitors.newPage();
+    await visitor.goto(`http://${shop.hostname}:3000`);
+    const product = visitor.getByRole('article', { name: 'Pickup linen', exact: true });
+    await product.getByLabel('Size and color').selectOption({ label: 'M · Blue' });
+    await product.getByLabel('Quantity', { exact: true }).fill('2');
+    await product.getByRole('button', { name: 'Add to cart' }).click();
+    const cart = visitor.getByRole('region', { name: 'Pickup cart', exact: true });
+    await cart.getByLabel('Your name').fill('Cancellation shopper');
+    await cart.getByLabel('Phone number').fill('9876543210');
+    await cart.getByLabel('Preferred pickup arrangement').fill('Saturday');
+    await cart.getByRole('button', { name: 'Save pickup request', exact: true }).click();
+    const href = await privateHref(visitor.getByRole('link', { name: 'Save your private order link', exact: true }));
+    await openPrivate(visitor, new URL(href!, visitor.url()).href);
+    const saved = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+    await shop.client.mutation(api.orders.accept, { businessId: shop.businessId, orderId: saved.orderId });
+    await visitor.getByLabel('Cancellation reason', { exact: true }).fill('Plans changed');
+    await visitor.getByRole('button', { name: 'Request cancellation', exact: true }).click();
+    await containsText(visitor.locator('main'), 'Cancellation: requested');
+    const ref = { businessId: shop.businessId, productId: shop.product.productId, variantId: shop.product.variants[0].id };
+    expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: 5, committedQuantity: 2, availableQuantity: 3 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/dashboard/${shop.businessId}`);
+    const record = page.getByRole('article', { name: 'Order for Cancellation shopper', exact: true });
+    await containsText(record, 'Plans changed');
+    await record.getByLabel('Cancellation resolution', { exact: true }).fill('Confirmed before handover');
+    await record.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
+    await containsText(record, 'Cancellation: confirmed');
+    await containsText(visitor.locator('main'), 'Cancellation: confirmed');
+    expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: 5, committedQuantity: 0, availableQuantity: 5, revision: 3 });
+    await count(record.getByRole('button', { name: 'Mark fulfilled', exact: true }), 0);
+    await count(record.getByRole('button', { name: 'Record full external payment', exact: true }), 0);
+    for (const operation of [() => shop.client.mutation(api.orders.fulfill, { businessId: shop.businessId, orderId: saved.orderId }), () => shop.client.mutation(api.orders.recordReceipt, { businessId: shop.businessId, orderId: saved.orderId, amountPaise: 240100, method: 'cash', reference: '', note: '', operationId: crypto.randomUUID() })]) await expect(operation().then(() => true)).rejects.toThrow(/cancelled/);
+    await expect(shop.client.mutation(api.orderAdjustments.approveReturn, { businessId: shop.businessId, orderId: saved.orderId, reason: 'Never handed over', operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/fulfilled/);
+    await expect(shop.client.mutation(api.orderAdjustments.restockReturn, { businessId: shop.businessId, orderId: saved.orderId, note: 'Cannot add released units again', operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/fulfilled/);
+    const cancelled = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+    await shop.client.mutation(api.orderAdjustments.resolveCancellation, { businessId: shop.businessId, orderId: saved.orderId, decision: 'confirm', reason: 'Confirmed before handover', operationId: cancelled.cancellationAudit!.operationId });
+    expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: 5, committedQuantity: 0, availableQuantity: 5, revision: 3 });
+    expect(cancelled.items).toEqual(saved.items); expect(cancelled.submittedAt).toBe(saved.submittedAt); expect(cancelled.source).toBe('website');
+    expect((await shop.client.query(api.analytics.conversions, { businessId: shop.businessId, days: 30, throughDay: Math.floor(Date.now() / 86_400_000), workflow: 'orders' })).count).toBe(1);
+    await reloadPrivate(visitor); await containsText(visitor.locator('main'), 'Cancellation: confirmed');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await visitors.close(); }
+});
+
+test('owner approves a full merchandise return and explicitly restocks sellable units once without rewriting the sale', async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
+  const shop = await prepare(page, request, 'pickup-return.localhost');
+  await shop.client.mutation(api.orders.saveSettings, { businessId: shop.businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Counter' });
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const token = await anonymous.action(api.orderLinks.prepare, {});
+  const saved = await anonymous.action(api.orderLinks.submit, { businessId: shop.businessId, hostname: shop.hostname, token,
+    items: shop.product.variants.map((variant, i) => ({ productId: shop.product.productId, variantId: variant.id, quantity: i === 0 ? 2 : 1, expectedUnitPricePaise: i === 0 ? 120050 : 150025 })), shopperName: 'Returned merchandise', phone: '9876543210', pickupArrangement: 'Saturday' });
+  const command = { businessId: shop.businessId, orderId: saved.orderId };
+  await shop.client.mutation(api.orders.accept, command);
+  await shop.client.mutation(api.orders.recordReceipt, { ...command, amountPaise: 390125, method: 'upi', reference: 'Original receipt', note: 'Permanent original note', operationId: crypto.randomUUID() });
+  await shop.client.mutation(api.orders.fulfill, command);
+  const original = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+  const changed = await shop.client.mutation(api.products.save, { businessId: shop.businessId, productId: shop.product.productId, revision: shop.product.revision,
+    name: 'Catalog edited after sale', description: 'New catalog details', pricePaise: 999900, photoIds: shop.product.photoIds, variants: [{ id: shop.product.variants[1].id, size: 'XL', color: 'Green' }] });
+  await shop.client.mutation(api.products.review, { businessId: shop.businessId, productId: changed.productId });
+  await shop.client.mutation(api.products.publish, { businessId: shop.businessId, productId: changed.productId, revision: changed.revision });
+  expect((await shop.client.query(api.stock.get, { businessId: shop.businessId, productId: shop.product.productId, variantId: shop.product.variants[0].id })).active).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/dashboard/${shop.businessId}`);
+  const record = page.getByRole('article', { name: 'Order for Returned merchandise', exact: true });
+  await record.getByLabel('Full return reason', { exact: true }).fill('All items returned for size');
+  await record.getByRole('button', { name: 'Approve full merchandise return', exact: true }).click();
+  await containsText(record, 'Return: approved');
+  for (const [i, variant] of shop.product.variants.entries()) expect(await shop.client.query(api.stock.get, { businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id })).toMatchObject({ allocatedQuantity: i === 0 ? 3 : 4, committedQuantity: 0, revision: 3 });
+  await record.getByLabel('Refund approval reason', { exact: true }).fill('Full returned merchandise refund');
+  await record.getByRole('button', { name: 'Approve full external refund', exact: true }).click();
+  await containsText(record, 'Refund: approved');
+  await record.getByLabel('External refund method', { exact: true }).selectOption('upi');
+  await record.getByLabel('Refund reference', { exact: true }).fill('Refund reference 19');
+  await record.getByLabel('Private refund note', { exact: true }).fill('Owner-only refund note');
+  await record.getByRole('button', { name: 'Record full external refund', exact: true }).click();
+  await containsText(record, 'Refund: recorded');
+  const refunded = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+  await shop.client.mutation(api.orderAdjustments.recordRefund, { ...command, amountPaise: 390125, method: 'upi', reference: 'Refund reference 19', note: 'Owner-only refund note', operationId: refunded.refundAudit!.operationId });
+  for (const [i, variant] of shop.product.variants.entries()) expect(await shop.client.query(api.stock.get, { businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id })).toMatchObject({ allocatedQuantity: i === 0 ? 3 : 4, committedQuantity: 0, revision: 3 });
+  expect(refunded).toMatchObject({ collectedPaise: 390125, refundedPaise: 390125, netCollectedPaise: 0, receipt: original.receipt, receiptAudit: original.receiptAudit });
+  await record.getByLabel('Sellable return restock note', { exact: true }).fill('Inspected all units, sellable');
+  await record.getByRole('checkbox', { name: 'Every returned unit is sellable', exact: true }).check();
+  await record.getByRole('button', { name: 'Restock full sellable return', exact: true }).click();
+  await containsText(record, 'Return: restocked');
+  const returned = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+  const restock = { ...command, note: 'Inspected all units, sellable', operationId: returned.returnAudit!.restock!.operationId };
+  const owners = await browser.newContext();
+  try {
+    const otherPage = await owners.newPage(); await signIn(otherPage, 'a'); const other = await directClient(otherPage);
+    await Promise.all([shop.client.mutation(api.orderAdjustments.restockReturn, restock), other.mutation(api.orderAdjustments.restockReturn, restock)]);
+    await expect(other.mutation(api.orderAdjustments.restockReturn, { ...restock, note: 'Changed command' }).then(() => true)).rejects.toThrow(/different restock/);
+    await expect(other.mutation(api.orderAdjustments.restockReturn, { ...restock, operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/already restocked/);
+  } finally { await owners.close(); }
+  for (const variant of shop.product.variants) {
+    const ref = { businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id };
+    expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: 5, committedQuantity: 0, availableQuantity: 5, revision: 4 });
+    const history = await shop.client.query(api.stock.history, { ...ref, paginationOpts: { numItems: 20, cursor: null } });
+    expect(history.page.map(m => m.reason)).toEqual(['sellable_return', 'fulfilled_sale', 'accepted_sale', 'opening']);
+  }
+  expect(returned).toMatchObject({ items: original.items, source: 'website', submittedAt: original.submittedAt, acceptedAt: original.acceptedAt, fulfilledAt: original.fulfilledAt, receipt: original.receipt, receiptAudit: original.receiptAudit, paymentStatus: 'paid', fulfillmentStatus: 'fulfilled', collectedPaise: 390125, refundedPaise: 390125 });
+  expect(await anonymous.query(api.orders.privateView, { businessId: shop.businessId, orderId: saved.orderId, token })).toMatchObject({ returnStatus: 'restocked', paymentStatus: 'paid', fulfillmentStatus: 'fulfilled' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('cancellation and refund races preserve other commitments and append only one receipt-backed refund', async ({ page, browser, request }) => {
+  test.setTimeout(180_000);
+  const shop = await prepare(page, request, 'pickup-adjustment-races.localhost');
+  await shop.client.mutation(api.orders.saveSettings, { businessId: shop.businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Counter' });
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!), paginationOpts = { numItems: 20, cursor: null };
+  const refs = shop.product.variants.map(variant => ({ businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id }));
+  async function submit(shopperName: string) {
+    const token = await anonymous.action(api.orderLinks.prepare, {});
+    const saved = await anonymous.action(api.orderLinks.submit, { businessId: shop.businessId, hostname: shop.hostname, token,
+      items: refs.map((ref, i) => ({ productId: ref.productId, variantId: ref.variantId, quantity: 1, expectedUnitPricePaise: i === 0 ? 120050 : 150025 })), shopperName, phone: '9876543210', pickupArrangement: 'Monday' });
+    return { businessId: shop.businessId, orderId: saved.orderId, token };
+  }
+  const pending = await submit('Pending cancellation'), protectedOrder = await submit('Protected other commitment'), receiptRace = await submit('Receipt cancellation race'), fulfillmentRace = await submit('Handover cancellation race'), sold = await submit('Sold cancelled merchandise'), retry = await submit('Refund same-key contention');
+  const owners = await browser.newContext();
+  try {
+    const otherPage = await owners.newPage(); await signIn(otherPage, 'a'); const other = await directClient(otherPage);
+    const command = (order: typeof pending) => ({ businessId: order.businessId, orderId: order.orderId });
+    const requestCancel = (order: typeof pending) => anonymous.mutation(api.orderAdjustments.requestCancellation, { ...order, reason: 'Please cancel' });
+    const resolve = (order: typeof pending, decision: 'confirm' | 'decline' = 'confirm') => ({ ...command(order), decision, reason: 'Owner reviewed', operationId: crypto.randomUUID() });
+    const collect = (order: typeof pending) => ({ ...command(order), amountPaise: 270075, method: 'upi' as const, reference: 'Original full collection', note: 'Private original receipt', operationId: crypto.randomUUID() });
+    const balances = () => Promise.all(refs.map(ref => shop.client.query(api.stock.get, ref)));
+    const view = (order: typeof pending) => anonymous.query(api.orders.privateView, order);
+    const ownerView = async (order: typeof pending) => (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts })).page.find(row => row.orderId === order.orderId)!;
+    for (const access of [{ ...pending, token: '' }, { ...pending, token: '0'.repeat(64) }, { ...pending, orderId: sold.orderId }, { ...pending, businessId: 'invalid' }, { ...pending, orderId: `P-${pending.orderId}` }]) await expect(anonymous.mutation(api.orderAdjustments.requestCancellation, { ...access, reason: 'Invalid link attempt' }).then(() => true)).rejects.toThrow(/link unavailable/);
+    for (const reason of ['', ' ', 'x'.repeat(501)]) await expect(anonymous.mutation(api.orderAdjustments.requestCancellation, { ...pending, reason }).then(() => true)).rejects.toThrow(/1–500/);
+    await shop.client.mutation(api.orders.revokeLink, command(pending));
+    await expect(requestCancel(pending).then(() => true)).rejects.toThrow(/link unavailable/);
+    const replacement = await shop.client.action(api.orderLinks.reissue, command(pending));
+    await expect(requestCancel(pending).then(() => true)).rejects.toThrow(/link unavailable/);
+    pending.token = replacement.token;
+    const beforePending = await balances();
+    const requested = await Promise.all([requestCancel(pending), requestCancel(pending)]); expect(requested[0]).toEqual(requested[1]);
+    await expect(anonymous.mutation(api.orderAdjustments.requestCancellation, { ...pending, reason: 'Changed request' }).then(() => true)).rejects.toThrow(/different reason/);
+    const pendingDecision = resolve(pending);
+    const resolved = await Promise.all([shop.client.mutation(api.orderAdjustments.resolveCancellation, pendingDecision), other.mutation(api.orderAdjustments.resolveCancellation, pendingDecision)]); expect(resolved[0]).toEqual(resolved[1]);
+    expect(await balances()).toEqual(beforePending);
+    for (const action of [() => shop.client.mutation(api.orders.accept, command(pending)), () => shop.client.mutation(api.orders.reject, { ...command(pending), reason: 'Already cancelled' }), () => shop.client.mutation(api.orders.fulfill, command(pending)), () => shop.client.mutation(api.orders.recordReceipt, collect(pending))]) await expect(action().then(() => true)).rejects.toThrow(/cancelled/);
+    await expect(shop.client.mutation(api.orderAdjustments.resolveCancellation, { ...pendingDecision, decision: 'decline' }).then(() => true)).rejects.toThrow(/different cancellation/);
+    await expect(shop.client.mutation(api.orderAdjustments.resolveCancellation, { ...pendingDecision, operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/unresolved/);
+    await expect(shop.client.mutation(api.orderAdjustments.approveReturn, { ...command(pending), reason: 'No handed over goods', operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/fulfilled/);
+    await expect(shop.client.mutation(api.orderAdjustments.restockReturn, { ...command(pending), note: 'No goods', operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/fulfilled/);
+    await shop.client.mutation(api.orders.accept, command(protectedOrder)); await requestCancel(protectedOrder);
+    const beforeDecline = await balances(); const decline = resolve(protectedOrder, 'decline');
+    await shop.client.mutation(api.orderAdjustments.resolveCancellation, decline);
+    expect(await balances()).toEqual(beforeDecline); expect(await view(protectedOrder)).toMatchObject({ cancellationStatus: 'declined', fulfillmentStatus: 'unfulfilled' });
+    await shop.client.mutation(api.orders.accept, command(receiptRace)); await requestCancel(receiptRace);
+    const raceReceipt = collect(receiptRace);
+    const receiptResults = await Promise.allSettled([shop.client.mutation(api.orderAdjustments.resolveCancellation, resolve(receiptRace)), other.mutation(api.orders.recordReceipt, raceReceipt)]);
+    expect(receiptResults[0].status).toBe('fulfilled');
+    const afterReceiptRace = await ownerView(receiptRace);
+    expect(afterReceiptRace).toMatchObject({ cancellationStatus: 'confirmed', fulfillmentStatus: 'unfulfilled', outstandingPaise: 0 });
+    if (receiptResults[1].status === 'fulfilled') expect(afterReceiptRace).toMatchObject({ collectedPaise: 270075, receipt: { method: 'upi' } });
+    else { expect(String(receiptResults[1].reason)).toMatch(/cancelled/); expect(afterReceiptRace.collectedPaise).toBe(0); }
+    for (const balance of await balances()) expect(balance).toMatchObject({ allocatedQuantity: 5, committedQuantity: 1, availableQuantity: 4 });
+    await expect(other.mutation(api.orders.recordReceipt, collect(receiptRace)).then(() => true)).rejects.toThrow(/cancelled/);
+    await shop.client.mutation(api.orders.accept, command(fulfillmentRace)); await requestCancel(fulfillmentRace);
+    const fulfillmentResults = await Promise.allSettled([shop.client.mutation(api.orderAdjustments.resolveCancellation, resolve(fulfillmentRace)), other.mutation(api.orders.fulfill, command(fulfillmentRace))]);
+    expect(fulfillmentResults[0].status).toBe('fulfilled');
+    const handoverWon = fulfillmentResults[1].status === 'fulfilled';
+    if (!handoverWon) expect(String((fulfillmentResults[1] as PromiseRejectedResult).reason)).toMatch(/cancelled/);
+    const totalAfterRace = handoverWon ? 4 : 5;
+    for (const balance of await balances()) expect(balance).toMatchObject({ allocatedQuantity: totalAfterRace, committedQuantity: 1, availableQuantity: totalAfterRace - 1 });
+    await shop.client.mutation(api.orders.accept, command(sold));
+    const soldReceipt = collect(sold); await shop.client.mutation(api.orders.recordReceipt, soldReceipt); await shop.client.mutation(api.orders.fulfill, command(sold));
+    const originalSold = await ownerView(sold), beforeSoldCancellation = await balances();
+    await expect(shop.client.mutation(api.orderAdjustments.recordRefund, { ...collect(pending), operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/original external receipt/);
+    await expect(shop.client.mutation(api.orderAdjustments.recordRefund, { ...soldReceipt, operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/approval/);
+    const approval = { ...command(sold), receiptId: originalSold.receiptAudit!.receiptId, amountPaise: 270075, reason: 'Owner approved full refund', operationId: crypto.randomUUID() };
+    await expect(shop.client.mutation(api.orderAdjustments.approveRefund, approval).then(() => true)).rejects.toThrow(/Confirm cancellation|approve the full/);
+    await requestCancel(sold); const soldCancellation = resolve(sold); await shop.client.mutation(api.orderAdjustments.resolveCancellation, soldCancellation);
+    await other.mutation(api.orderAdjustments.resolveCancellation, soldCancellation);
+    await expect(other.mutation(api.orders.fulfill, command(sold)).then(() => true)).rejects.toThrow(/cancelled/);
+    await expect(other.mutation(api.orders.recordReceipt, soldReceipt).then(() => true)).rejects.toThrow(/cancelled/);
+    expect(await balances()).toEqual(beforeSoldCancellation);
+    for (const amountPaise of [0, -1, 1.5, 270074, 270076, Number.MAX_SAFE_INTEGER + 1]) await expect(shop.client.mutation(api.orderAdjustments.approveRefund, { ...approval, amountPaise }).then(() => true)).rejects.toThrow(/full original receipt/);
+    const approvals = await Promise.all([shop.client.mutation(api.orderAdjustments.approveRefund, approval), other.mutation(api.orderAdjustments.approveRefund, { ...approval, reason: '  Owner approved full refund  ' })]); expect(approvals[0]).toEqual(approvals[1]);
+    await expect(other.mutation(api.orderAdjustments.approveRefund, { ...approval, reason: 'Changed approval' }).then(() => true)).rejects.toThrow(/different refund approval/);
+    const refund = { ...soldReceipt, method: 'other' as const, reference: 'External refund reference', note: 'Private refund audit', operationId: crypto.randomUUID() };
+    for (const amountPaise of [0, -1, 1.5, 270074, 270076, Number.MAX_SAFE_INTEGER + 1]) await expect(shop.client.mutation(api.orderAdjustments.recordRefund, { ...refund, amountPaise }).then(() => true)).rejects.toThrow(/whole INR|full receipt amount/);
+    for (const change of [{ operationId: 'bad' }, { reference: 'x'.repeat(121) }, { note: 'x'.repeat(501) }]) await expect(shop.client.mutation(api.orderAdjustments.recordRefund, { ...refund, ...change }).then(() => true)).rejects.toThrow(/valid operation|reference up to/);
+    const competingRefunds = [refund, { ...refund, operationId: crypto.randomUUID() }];
+    const refunds = await Promise.allSettled([shop.client.mutation(api.orderAdjustments.recordRefund, competingRefunds[0]), other.mutation(api.orderAdjustments.recordRefund, competingRefunds[1])]);
+    expect(refunds.filter(r => r.status === 'fulfilled')).toHaveLength(1); expect(refunds.filter(r => r.status === 'rejected')).toHaveLength(1);
+    expect(String((refunds.find(r => r.status === 'rejected') as PromiseRejectedResult).reason)).toMatch(/already been recorded/);
+    const winningRefund = competingRefunds[refunds[0].status === 'fulfilled' ? 0 : 1];
+    const retries = await Promise.all([shop.client.mutation(api.orderAdjustments.recordRefund, { ...winningRefund, note: '  Private refund audit  ' }), other.mutation(api.orderAdjustments.recordRefund, winningRefund)]); expect(retries[0]).toEqual(retries[1]);
+    for (const change of [{ amountPaise: 270074 }, { method: 'cash' as const }, { reference: 'Changed' }, { note: 'Changed' }]) await expect(other.mutation(api.orderAdjustments.recordRefund, { ...winningRefund, ...change }).then(() => true)).rejects.toThrow(/different refund/);
+    expect(await balances()).toEqual(beforeSoldCancellation);
+    const finalSold = await ownerView(sold);
+    expect(finalSold).toMatchObject({ source: 'website', items: originalSold.items, submittedAt: originalSold.submittedAt, acceptedAt: originalSold.acceptedAt, fulfilledAt: originalSold.fulfilledAt, receipt: originalSold.receipt, receiptAudit: originalSold.receiptAudit, fulfillmentStatus: 'fulfilled', paymentStatus: 'paid', collectedPaise: 270075, refundedPaise: 270075, netCollectedPaise: 0 });
+    const privateSold = await view(sold); expect(privateSold).toMatchObject({ cancellationStatus: 'confirmed', refundStatus: 'recorded', returnStatus: 'none', refundedPaise: 270075 });
+    expect(JSON.stringify(privateSold)).not.toMatch(/actorId|operationId|Private refund|Private original|approvalReason|receiptId|refundAudit/);
+    await shop.client.mutation(api.orders.accept, command(retry)); const retryReceipt = collect(retry); await shop.client.mutation(api.orders.recordReceipt, retryReceipt);
+    await requestCancel(retry); await shop.client.mutation(api.orderAdjustments.resolveCancellation, resolve(retry));
+    const retryPaid = await ownerView(retry), retryApproval = { ...approval, ...command(retry), receiptId: retryPaid.receiptAudit!.receiptId, operationId: crypto.randomUUID() };
+    await expect(shop.client.mutation(api.orderAdjustments.approveRefund, { ...retryApproval, receiptId: originalSold.receiptAudit!.receiptId }).then(() => true)).rejects.toThrow(/full original receipt/);
+    await shop.client.mutation(api.orderAdjustments.approveRefund, retryApproval);
+    const sameKey = { ...winningRefund, ...command(retry), method: 'cash' as const, operationId: crypto.randomUUID() };
+    const sameKeyResults = await Promise.all([shop.client.mutation(api.orderAdjustments.recordRefund, sameKey), other.mutation(api.orderAdjustments.recordRefund, sameKey)]); expect(sameKeyResults[0]).toEqual(sameKeyResults[1]);
+    await expect(other.mutation(api.orderAdjustments.recordRefund, { ...sameKey, orderId: sold.orderId }).then(() => true)).rejects.toThrow(/different refund/);
+    const ledger = await shop.client.query(api.orderAdjustments.refundHistory, { businessId: shop.businessId, paginationOpts });
+    expect(ledger.page).toHaveLength(2); expect(ledger.page.map(r => r.method).sort()).toEqual(['cash', 'other']);
+    for (const row of ledger.page) expect(row).toMatchObject({ source: 'website', currency: 'INR', amountPaise: 270075, approvedBy: expect.any(String), approvedAt: expect.any(Number), recordedAt: expect.any(Number) });
+    expect((await shop.client.query(api.analytics.conversions, { businessId: shop.businessId, days: 30, throughDay: Math.floor(Date.now() / 86_400_000), workflow: 'orders' })).count).toBe(6);
+    for (const balance of await balances()) expect(balance).toMatchObject({ allocatedQuantity: totalAfterRace - 1, committedQuantity: 1, availableQuantity: totalAfterRace - 2 });
+    for (const ref of refs) {
+      const history = await shop.client.query(api.stock.history, { ...ref, paginationOpts });
+      expect(history.page.filter(m => m.reason === 'sellable_return')).toHaveLength(0);
+      expect(history.page.filter(m => m.reason === 'cancellation_release')).toHaveLength(handoverWon ? 2 : 3);
+      expect(history.page.filter(m => m.reason === 'fulfilled_sale')).toHaveLength(handoverWon ? 2 : 1);
+    }
+    const returnApproval = { ...command(sold), reason: 'Received full sellable return', operationId: crypto.randomUUID() };
+    const returnApprovals = await Promise.all([shop.client.mutation(api.orderAdjustments.approveReturn, returnApproval), other.mutation(api.orderAdjustments.approveReturn, returnApproval)]); expect(returnApprovals[0]).toEqual(returnApprovals[1]);
+    const firstRestock = { ...command(sold), note: 'Every unit inspected and sellable', operationId: crypto.randomUUID() };
+    const firstRestocks = await Promise.all([shop.client.mutation(api.orderAdjustments.restockReturn, firstRestock), other.mutation(api.orderAdjustments.restockReturn, firstRestock)]); expect(firstRestocks[0]).toEqual(firstRestocks[1]);
+    for (const ref of refs) {
+      expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: totalAfterRace, committedQuantity: 1, availableQuantity: totalAfterRace - 1 });
+      const history = await shop.client.query(api.stock.history, { ...ref, paginationOpts }); expect(history.page.filter(m => m.reason === 'sellable_return')).toHaveLength(1);
+    }
+  } finally { await owners.close(); }
 });
