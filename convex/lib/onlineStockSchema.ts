@@ -8,7 +8,8 @@ export const onlineStockBalances = defineTable({
 }).index('by_variant', ['variantId']);
 export const onlineStockMovements = defineTable({
   businessId: v.id('businesses'), productId: v.id('products'), variantId: v.id('productVariants'),
-  location: v.literal('ONLINE'), actorId: v.id('identities'), reason: stockReason,
+  location: v.literal('ONLINE'), actorId: v.id('identities'),
+  reason: v.union(stockReason, v.literal('accepted_sale')), orderId: v.optional(v.id('orders')),
   quantity: v.number(), note: v.string(), operationId: v.string(), expectedRevision: v.number(), revision: v.number(),
   allocatedBefore: v.number(), allocatedAfter: v.number(), committedBefore: v.number(), committedAfter: v.number(),
 }).index('by_variant_revision', ['variantId', 'revision']).index('by_business_operation', ['businessId', 'operationId']);

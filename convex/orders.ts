@@ -2,9 +2,9 @@ import { ConvexError, v } from 'convex/values';
 import { paginationOptsValidator } from 'convex/server';
 import { query, mutation, internalMutation, type QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { requireOwner } from './lib/access';
+import { requireIdentity, requireOwner } from './lib/access';
 import { hasPublishedCommerce } from './lib/catalogAccess';
-import { balanceDetails, onlineBalance, ownedStockVariant } from './lib/onlineStock';
+import { balanceDetails, commitOrderStock, onlineBalance, ownedStockVariant } from './lib/onlineStock';
 import { requestArgs } from './lib/orderSchema';
 import { tokenDigest } from './lib/appointmentRules';
 
@@ -28,6 +28,7 @@ async function ownedOrder(ctx: QueryCtx, businessId: Id<'businesses'>, orderId: 
 function orderView(order: Doc<'orders'>) {
   return { orderId: order._id, reference: `P-${order._id}`, source: order.source, acceptanceStatus: order.acceptanceStatus,
     fulfillmentStatus: order.fulfillmentStatus, paymentStatus: order.paymentStatus,
+    acceptedAt: order.acceptedAt, rejectedAt: order.rejectedAt, rejectionReason: order.rejectionReason,
     businessName: order.businessName, businessContact: order.businessContact, whatsappPhone: order.whatsappPhone,
     currency: order.currency, items: order.items, subtotalPaise: order.subtotalPaise, pickupFeePaise: order.pickupFeePaise, totalPaise: order.totalPaise,
     shopperName: order.shopperName, phone: order.phone, pickup: order.pickup, submittedAt: order.submittedAt };
@@ -117,4 +118,39 @@ export const revokeLink = mutation({
 export const replaceLink = internalMutation({
   args: { businessId: v.id('businesses'), orderId: v.id('orders'), tokenHash: v.string() },
   handler: async (ctx, { businessId, orderId, tokenHash }) => { await requireOwner(ctx, businessId); await ownedOrder(ctx, businessId, orderId); await ctx.db.patch('orders', orderId, { tokenHash }); },
+});
+
+export const accept = mutation({
+  args: { businessId: v.id('businesses'), orderId: v.id('orders') },
+  handler: async (ctx, { businessId, orderId }) => {
+    await requireOwner(ctx, businessId);
+    const order = await ownedOrder(ctx, businessId, orderId);
+    if (order.acceptanceStatus === 'rejected') throw new ConvexError('This request was rejected and cannot be accepted.');
+    if (order.acceptanceStatus === 'accepted') {
+      // Authorization and real references are checked even on completed retries.
+      for (const item of order.items) await ownedStockVariant(ctx, { businessId, productId: item.productId, variantId: item.variantId });
+      return { orderId, acceptanceStatus: 'accepted' as const, acceptedAt: order.acceptedAt };
+    }
+    const acceptedBy = await commitOrderStock(ctx, order), acceptedAt = Date.now();
+    await ctx.db.patch('orders', orderId, { acceptanceStatus: 'accepted', acceptedAt, acceptedBy });
+    return { orderId, acceptanceStatus: 'accepted' as const, acceptedAt };
+  },
+});
+export const reject = mutation({
+  args: { businessId: v.id('businesses'), orderId: v.id('orders'), reason: v.string() },
+  handler: async (ctx, { businessId, orderId, reason: input }) => {
+    await requireOwner(ctx, businessId);
+    const order = await ownedOrder(ctx, businessId, orderId), reason = input.trim();
+    if (order.acceptanceStatus === 'accepted') throw new ConvexError('This order is already accepted. Rejection cannot cancel accepted commitments.');
+    if (!reason || reason.length > 500) throw new ConvexError('Explain the rejection in 1–500 characters. This reason is shown to the shopper.');
+    if (order.acceptanceStatus === 'rejected') {
+      if (order.rejectionReason !== reason) throw new ConvexError('This request was already rejected with a different reason.');
+      return { orderId, acceptanceStatus: 'rejected' as const, rejectedAt: order.rejectedAt };
+    }
+    const actor = await requireIdentity(ctx);
+    if (!actor) throw new ConvexError('Sign in again to continue.');
+    const rejectedAt = Date.now();
+    await ctx.db.patch('orders', orderId, { acceptanceStatus: 'rejected', rejectedAt, rejectedBy: actor._id, rejectionReason: reason });
+    return { orderId, acceptanceStatus: 'rejected' as const, rejectedAt };
+  },
 });

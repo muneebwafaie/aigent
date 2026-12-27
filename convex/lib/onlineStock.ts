@@ -1,6 +1,6 @@
 import { ConvexError } from 'convex/values';
 import type { QueryCtx, MutationCtx } from '../_generated/server';
-import type { Id } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import { requireIdentity, requireOwner } from './access';
 
 type Context = QueryCtx | MutationCtx;
@@ -63,4 +63,33 @@ export async function adjustOnlineAllocation(ctx: MutationCtx, args: StockRefere
     allocatedBefore: before.allocatedQuantity, allocatedAfter: allocatedQuantity, committedBefore: committedQuantity, committedAfter: committedQuantity,
   });
   return balanceDetails(fields);
+}
+
+// Called only while transitioning a requested order. The enclosing mutation owns
+// all line commitments, immutable movements and the order decision together.
+export async function commitOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
+  await requireOwner(ctx, order.businessId);
+  const actor = await requireIdentity(ctx);
+  if (!actor) throw new ConvexError('Sign in again to continue.');
+  if (!order.items.length || order.items.length > 50 || new Set(order.items.map(item => item.variantId)).size !== order.items.length) throw new ConvexError('Invalid request lines. No units were committed.');
+  const prepared = [];
+  for (const item of order.items) {
+    const reference = { businessId: order.businessId, productId: item.productId, variantId: item.variantId };
+    await ownedStockVariant(ctx, reference);
+    const balance = await onlineBalance(ctx, reference), before = balanceDetails(balance);
+    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || !balance || before.availableQuantity < item.quantity) throw new ConvexError('Not enough online stock for every requested line. Review stock or reject this request. No units were committed.');
+    const revision = before.revision + 1, committedQuantity = before.committedQuantity + item.quantity;
+    if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(committedQuantity)) throw new ConvexError('Stock limit reached. No units were committed.');
+    prepared.push({ reference, balance, before, quantity: item.quantity, revision, committedQuantity });
+  }
+  for (const { reference, balance, before, quantity, revision, committedQuantity } of prepared) {
+    // This namespace cannot collide with a caller-supplied owner operation ID.
+    const operationId = `order.accept/${order._id}/${reference.variantId}`;
+    await ctx.db.patch('onlineStockBalances', balance._id, { committedQuantity, revision });
+    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
+      reason: 'accepted_sale', quantity, note: `Accepted pickup request P-${order._id}`, operationId,
+      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: before.allocatedQuantity,
+      committedBefore: before.committedQuantity, committedAfter: committedQuantity });
+  }
+  return actor._id;
 }

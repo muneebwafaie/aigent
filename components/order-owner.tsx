@@ -23,7 +23,7 @@ export function OrderOwnerPanel({ businessId, recordsOnly = false }: { businessI
 }
 function OwnerOrders({ businessId }: { businessId: Id<'businesses'> }) {
   const orders = usePaginatedQuery(api.orders.ownerList, { businessId }, { initialNumItems: 20 });
-  return <section className="card" aria-label="Order requests"><h2>Order requests</h2><p>Saved website requests appear here even if the shopper never sends the WhatsApp message. Requests reserve no stock. Arrange acceptance and pickup with the shopper.</p>
+  return <section className="card" aria-label="Order requests"><h2>Order requests</h2><p>Saved website requests appear here even if the shopper never sends the WhatsApp message. Pending requests reserve no stock. Accepting commits all requested units together after a current availability check. Reject a request with a reason shown to the shopper; requests do not expire automatically.</p>
     {orders.status === 'LoadingFirstPage' ? <p>Loading requests…</p> : !orders.results.length && <p>No order requests yet.</p>}
     {orders.results.map(order => <OwnerOrder key={order.orderId} businessId={businessId} order={order} />)}
     {orders.status === 'CanLoadMore' && <button onClick={() => orders.loadMore(20)}>Load more order requests</button>}</section>;
@@ -31,7 +31,16 @@ function OwnerOrders({ businessId }: { businessId: Id<'businesses'> }) {
 type OwnerOrderView = ReturnType<typeof usePaginatedQuery<typeof api.orders.ownerList>>['results'][number];
 function OwnerOrder({ businessId, order }: { businessId: Id<'businesses'>; order: OwnerOrderView }) {
   const revoke = useMutation(api.orders.revokeLink), reissue = useAction(api.orderLinks.reissue);
+  const accept = useMutation(api.orders.accept), reject = useMutation(api.orders.reject);
+  const [reason, setReason] = useState('');
   const [link, setLink] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
+  async function decide(accepting: boolean) {
+    setBusy(true); setMessage('');
+    try {
+      if (accepting) { await accept({ businessId, orderId: order.orderId }); setMessage('Request accepted. All requested units are committed.'); }
+      else { await reject({ businessId, orderId: order.orderId, reason }); setMessage('Request rejected. No units were committed.'); }
+    } catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
+  }
   async function manage(replace: boolean) {
     setBusy(true); setLink(''); setMessage('');
     try {
@@ -39,7 +48,11 @@ function OwnerOrder({ businessId, order }: { businessId: Id<'businesses'>; order
       else { await revoke({ businessId, orderId: order.orderId }); setMessage('Private link revoked. The saved request remains visible here.'); }
     } catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
   }
-  return <article className="card" aria-label={`Order for ${order.shopperName}`}><OrderDetails order={order} /><p>{order.hasPrivateLink ? 'Private viewing link active.' : 'Private viewing link revoked.'}</p>
+  return <article className="card" aria-label={`Order for ${order.shopperName}`}><OrderDetails order={order} />
+    {order.acceptanceStatus === 'requested' && <><div className="actions"><button disabled={busy} onClick={() => void decide(true)}>Accept request</button></div>
+      <form onSubmit={event => { event.preventDefault(); void decide(false); }}><label>Reason shown to shopper<textarea value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} disabled={busy} /></label>
+        <button className="secondary" disabled={busy}>Reject request</button></form></>}
+    <p>{order.hasPrivateLink ? 'Private viewing link active.' : 'Private viewing link revoked.'}</p>
     <div className="actions"><button className="secondary" disabled={busy || !order.hasPrivateLink} onClick={() => void manage(false)}>Revoke private link</button><button disabled={busy} onClick={() => void manage(true)}>Reissue private link</button></div>
-    {link && <p><a href={link}>Replacement private order link</a></p>}<p role="status">{message}</p></article>;
+    {link && <p><a href={link}>Replacement private order link</a></p>}<p role="status" aria-label="Order action result">{message}</p></article>;
 }

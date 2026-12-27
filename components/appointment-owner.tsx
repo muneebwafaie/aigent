@@ -7,6 +7,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id, Doc } from '@/convex/_generated/dataModel';
 import type { ServiceDetails } from '@/convex/lib/appointmentRules';
 import { appointmentLink, appointmentTime, AppointmentDetails } from './appointment-details';
+import { AppointmentConflictReview } from './appointment-conflicts';
 import { AppointmentAvailability } from './appointment-availability';
 import { ManualAppointment } from './appointment-manual';
 
@@ -46,7 +47,7 @@ function AppointmentSettings({ businessId }: { businessId: Id<'businesses'> }) {
   }
   return <section className="card" aria-label="Appointment settings"><h4>Scheduling model and working hours</h4>
     <p>Choose one model for this business. Capacity uses one shared pool across services. Staff uses eligible individual calendars; visitors choose a person or any available person.</p>
-    <p>Changes apply to new bookings immediately. Existing appointments keep their booked details and protected time. Review existing commitments before reducing capacity or hours. Switching models is blocked until all confirmed appointments and their buffers have finished or been explicitly cancelled.</p>
+    <p>Changes apply to new bookings immediately. Existing appointments keep their booked details and protected time. <a href="#appointment-records">Review configuration differences and resource conflicts in existing appointments.</a> Switching models is blocked until all confirmed appointments and their buffers have finished or been explicitly cancelled.</p>
     <form key={JSON.stringify({ ...settings, hasBookings: undefined })} onSubmit={save}>
       <label htmlFor={`appointment-model-${businessId}`}>Scheduling model</label><select id={`appointment-model-${businessId}`} name="model" defaultValue={settings.model ?? 'capacity'}><option value="capacity">Shared capacity</option><option value="staff">Bookable staff</option></select>
       <p>Shared concurrent capacity applies only in capacity mode.</p>
@@ -123,6 +124,7 @@ function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'
   }
   return <article className="card" aria-label={`Appointment for ${booking.visitorName ?? 'Unnamed visitor'}`}><AppointmentDetails appointment={booking} />
     <p>Source: {booking.source} · Confirmed · After-buffer: {booking.afterBufferMinutes} minutes · Protected until {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
+    <AppointmentConflictReview businessId={businessId} appointmentId={booking.appointmentId} />
     <p>{booking.hasPrivateLink ? 'Private viewing link active.' : 'No active private viewing link.'}</p>
     <div className="actions"><button disabled={busy || !booking.hasPrivateLink} className="secondary" onClick={() => void manage(false)}>Revoke private link</button><button disabled={busy} onClick={() => void manage(true)}>Reissue private link</button></div>
     {link && <p><a href={link}>Replacement private appointment link</a></p>}<p role="status">{message}</p>

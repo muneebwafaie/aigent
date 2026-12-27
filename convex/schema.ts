@@ -10,6 +10,7 @@ import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from 
 import { orders, orderSettings } from './lib/orderSchema';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
+import { appointmentConflictReviews, bookingPolicyValidator } from './lib/appointmentConflictSchema';
 import { blockFields } from './lib/appointmentBlocks';
 
 export default defineSchema({
@@ -17,6 +18,7 @@ export default defineSchema({
   analyticsDays: defineTable({ businessId: v.id('businesses'), day: v.number(), visitIds: v.array(v.string()), capped: v.boolean() }).index('by_business_day', ['businessId', 'day']),
   assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
+  appointmentConflictReviews,
   orders, orderSettings,
   inquiryForms, inquirySubmissions,
   products: defineTable({
@@ -45,6 +47,7 @@ export default defineSchema({
     durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
     startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),
     visitorName: v.optional(v.string()), phone: v.optional(v.string()), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
+    bookingPolicy: v.optional(bookingPolicyValidator),
   }).index('by_business_start', ['businessId', 'startsAt']).index('by_business_source', ['businessId', 'source']),
   media: defineTable({
     businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),

@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values';
 import type { QueryCtx, MutationCtx } from '../_generated/server';
 import type { Id } from '../_generated/dataModel';
+import { bookingPolicy } from './appointmentPolicy';
 import { appointmentNow } from './appointmentClock';
 import { blockedIntervals, overlapsBlock } from './appointmentBlocks';
 import { day, defaultSettings, effectiveService, localDate, minute, withinNotice, type AppointmentSettings, type ServiceDetails } from './appointmentRules';
@@ -53,5 +54,6 @@ export async function admitAppointment(ctx: MutationCtx, input: { businessId: Id
   if (overlapsBlock(startsAt, protectedEndsAt, blocks) || !resource) throw new ConvexError('That time is no longer available. Choose another.');
   return { serviceName: details.name, serviceDescription: details.description, durationMinutes: details.durationMinutes,
     afterBufferMinutes: details.afterBufferMinutes, pricePaise: details.pricePaise, timeZone, startsAt, serviceEndsAt, protectedEndsAt, confirmedAt: now,
+    bookingPolicy: bookingPolicy(settings, timeZone, resource.person?.hours),
     schedulingModel: settings.model ?? 'capacity', staffId: resource.person?._id, staffName: resource.person?.name };
 }

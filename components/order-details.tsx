@@ -16,5 +16,9 @@ export function OrderDetails({ order }: { order: OrderView }) {
       <dt>Pickup instructions</dt><dd>{order.pickup.instructions}</dd><dt>Preferred pickup arrangement</dt><dd>{order.pickup.arrangement}</dd>
       {order.businessContact && <><dt>Contact the business</dt><dd>{order.businessContact}</dd></>}</dl>
     <p>Source: {order.source} · Acceptance: {order.acceptanceStatus} · Fulfillment: {order.fulfillmentStatus} · Payment: {order.paymentStatus}</p>
-    <p>No stock is reserved. Wait for the retailer to accept and confirm pickup.</p></div>;
+    {order.acceptanceStatus === 'requested' ? <p>No stock is reserved. Wait for the retailer to accept and confirm pickup.</p>
+      : order.acceptanceStatus === 'accepted' ? <p>Your request is accepted. The requested units are committed. Arrange pickup with the retailer.</p>
+      : <p>Your request was rejected. No units were committed. Reason: {order.rejectionReason}</p>}
+    {order.acceptedAt && <p>Accepted: <time dateTime={new Date(order.acceptedAt).toISOString()}>{new Date(order.acceptedAt).toLocaleString()}</time></p>}
+    {order.rejectedAt && <p>Rejected: <time dateTime={new Date(order.rejectedAt).toISOString()}>{new Date(order.rejectedAt).toLocaleString()}</time></p>}</div>;
 }
