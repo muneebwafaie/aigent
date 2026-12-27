@@ -235,8 +235,8 @@ test('website booking counts exclude real phone and walk-in records, use creatio
   await shop.client.mutation(api.sites.publish, { businessId: shop.businessId });
   const serviceId = await shop.client.mutation(api.appointments.saveService, { businessId: shop.businessId, details: { name: 'Source-counted service', description: '', pricePaise: 50000, durationMinutes: null, afterBufferMinutes: null } });
   await shop.client.mutation(api.appointments.publishService, { businessId: shop.businessId, serviceId, publish: true });
-  await shop.client.mutation(api.appointmentManual.book, { businessId: shop.businessId, serviceId, source: 'phone', localStartsAt: '2030-01-07T10:00' });
-  await shop.client.mutation(api.appointmentManual.book, { businessId: shop.businessId, serviceId, source: 'walk-in', localStartsAt: '2030-01-07T11:00' });
+  const phoneId = await shop.client.mutation(api.appointmentManual.book, { businessId: shop.businessId, serviceId, source: 'phone', localStartsAt: '2030-01-07T10:00' });
+  const walkInId = await shop.client.mutation(api.appointmentManual.book, { businessId: shop.businessId, serviceId, source: 'walk-in', localStartsAt: '2030-01-07T11:00' });
   const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
   const input = { businessId: shop.businessId, hostname: shop.hostname, serviceId, startsAt: Date.parse('2030-01-07T12:00:00+05:30'), visitorName: 'Website source visitor', phone: '9876543210' };
   await anonymous.action(api.appointmentLinks.book, input).then(() => undefined);
@@ -259,6 +259,11 @@ test('website booking counts exclude real phone and walk-in records, use creatio
   await text(page.getByLabel('Website bookings', { exact: true }), '1');
   await count(page.getByLabel('Saved inquiries', { exact: true }), 0);
   await expect(anonymous.action(api.appointmentLinks.book, { ...input, startsAt: Date.parse('2030-01-07T13:00:00+05:30') }).then(() => true)).rejects.toThrow(/not available/);
+  await client.mutation(api.appointmentChanges.ownerReschedule, { businessId: shop.businessId, appointmentId: phoneId, expectedVersion: 0, startsAt: Date.parse('2030-01-07T13:00:00+05:30') });
+  await client.mutation(api.appointmentChanges.ownerCancel, { businessId: shop.businessId, appointmentId: walkInId, expectedVersion: 0 });
+  const preserved = await client.query(api.appointments.ownerList, { businessId: shop.businessId, paginationOpts: { cursor: null, numItems: 20 } });
+  expect(preserved.page.find(record => record.appointmentId === phoneId)?.source).toBe('phone');
+  expect(preserved.page.find(record => record.appointmentId === walkInId)?.source).toBe('walk-in');
   await text(page.getByLabel('Website bookings', { exact: true }), '1');
 });
 

@@ -864,6 +864,8 @@ test('private cancellation strictly precedes the configured cutoff, releases pro
   const before = await book('10:10', 'Before cutoff');
   const at = await book('10:00', 'At cutoff');
   const after = await book('09:50', 'After cutoff');
+  const websiteBookings = async () => (await (await directClient(page)).query(api.analytics.conversions, { businessId: owner.businessId, days: 30, throughDay: Math.floor(Date.now() / 86_400_000), workflow: 'appointments' })).count;
+  expect(await websiteBookings()).toBe(3);
   const visitorContext = await browser.newContext();
   try {
     const visitor = await visitorContext.newPage();
@@ -874,6 +876,7 @@ test('private cancellation strictly precedes the configured cutoff, releases pro
     await visible(visitor.getByRole('heading', { name: 'Appointment cancelled', exact: true }));
     await reloadPrivate(visitor);
     await visible(visitor.getByRole('heading', { name: 'Appointment cancelled', exact: true }));
+    expect(await websiteBookings()).toBe(3);
     for (const access of [at, after]) {
       await visit(access);
       await visible(visitor.getByText('The visitor change cutoff has passed. Contact the business to cancel or reschedule.', { exact: true }));
@@ -887,12 +890,14 @@ test('private cancellation strictly precedes the configured cutoff, releases pro
     await record.getByRole('button', { name: 'Cancel appointment as owner', exact: true }).click();
     await visible(record.getByText('Status: Cancelled', { exact: true }));
     await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: after.appointmentId, expectedVersion: 0 });
+    expect(await websiteBookings()).toBe(3);
     await configured(owner, { capacity: 1, minimumNoticeMinutes: 0 });
     const availability = { ...context, serviceId, date: '2030-01-07', currentMinute: now.getTime() };
     expect(await anonymous.query(api.appointments.availability, availability)).toContain(instant('2030-01-07', '10:10'));
     await book('10:10', 'Replacement commitment');
     await anonymous.mutation(api.appointmentChanges.cancel, { businessId: owner.businessId, ...before, expectedVersion: 0 });
     expect(await anonymous.query(api.appointments.privateView, { businessId: owner.businessId, ...before })).toMatchObject({ status: 'cancelled', changeVersion: 1 });
+    expect(await websiteBookings()).toBe(4);
     expect(await anonymous.query(api.appointments.availability, availability)).not.toContain(instant('2030-01-07', '10:10'));
     await configured(owner, { capacity: 1, minimumNoticeMinutes: 0, changeCutoffMinutes: 0 });
     const atStart = await book('09:00', 'Zero cutoff at start');
@@ -912,6 +917,8 @@ test('private rescheduling keeps booked service snapshots and atomically compete
   const originalStart = instant('2030-01-07', '11:00');
   const access = await visitor.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: originalStart, visitorName: 'Moving visitor', phone: '9876543210' });
   const privateArgs = { businessId: owner.businessId, ...access };
+  const websiteBookings = async () => (await (await directClient(page)).query(api.analytics.conversions, { businessId: owner.businessId, days: 30, throughDay: Math.floor(Date.now() / 86_400_000), workflow: 'appointments' })).count;
+  expect(await websiteBookings()).toBe(1);
   await owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId, details: { name: 'Future service', description: 'New commercial terms', pricePaise: 90000, durationMinutes: 60, afterBufferMinutes: 20 } });
   await owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId, publish: true });
   const visitorContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -934,6 +941,7 @@ test('private rescheduling keeps booked service snapshots and atomically compete
     // Response-loss retry neither moves again nor increments the version again.
     await move(another, instant('2030-01-07', '14:00'), 0);
     expect((await visitor.query(api.appointments.privateView, privateArgs))?.changeVersion).toBe(1);
+    expect(await websiteBookings()).toBe(1);
     const availability = { ...context, serviceId, date: '2030-01-07', currentMinute: now.getTime() };
     expect(await visitor.query(api.appointments.availability, availability)).toContain(originalStart);
     expect(await visitor.query(api.appointments.availability, availability)).toContain(instant('2030-01-07', '14:40'));
