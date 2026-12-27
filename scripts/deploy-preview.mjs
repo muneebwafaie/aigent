@@ -1,17 +1,36 @@
-import { mkdtemp, mkdir, cp, writeFile, rm, symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, mkdir, cp, writeFile, chmod, rm, symlink } from 'node:fs/promises';
+import { tmpdir, homedir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { join, resolve, dirname } from 'node:path';
-import { root, manifest, exec, command, vercel, vercelJson, credentials, convexCli } from './preview-support.mjs';
+import { root, manifest, exec, command, vercel, vercelJson, credentials, convexCli, inspectTestAlias, assertPreviewDeployment } from './preview-support.mjs';
+import { previewAssignments } from './preview-target.mjs';
 
 let fixture;
 try {
   if (process.argv.length > 2) throw new Error('This command accepts no production, project, domain or promotion overrides.');
   if (!process.env.AIGENT_VERCEL_CLI) throw new Error('Set AIGENT_VERCEL_CLI to the authenticated Vercel CLI JavaScript entrypoint.');
+  const { stdout: beforeStatus } = await exec('git', ['status', '--porcelain'], { cwd: root });
+  if (beforeStatus.trim()) throw new Error('Deploy only a clean reviewed commit; commit or remove pending source changes first.');
+  const assignments = previewAssignments(manifest);
   const project = await vercelJson(`/v9/projects/${manifest.vercel.projectId}`);
   if (project.id !== manifest.vercel.projectId || project.accountId !== manifest.vercel.orgId || project.name !== manifest.vercel.projectName) throw new Error('Vercel project identity mismatch.');
   const bootstrap = await vercelJson(`/v13/deployments/${manifest.vercel.failedBootstrapDeployment}`);
   if (bootstrap.projectId !== project.id || bootstrap.readyState !== 'ERROR') throw new Error('Stop: preserve the recorded failed first deployment. Vercel forces a new project’s first deployment to production.');
+  for (const { hostname } of assignments) await inspectTestAlias(hostname);
   const { secretKey, publishableKey } = await credentials();
+  // Always preserve the exact isolated backend before synchronizing any code.
+  // Private exports survive failures and are never staged into the deployment.
+  const backupDir = await mkdtemp(join(homedir(), '.aigent-preview-backup-'));
+  await chmod(backupDir, 0o700);
+  const archive = join(backupDir, 'before-refresh.zip');
+  await command(process.execPath, [convexCli, 'export', '--deployment', manifest.convex.reference, '--include-file-storage', '--path', archive]);
+  await chmod(archive, 0o600);
+  const { stdout: compatibleSchema } = await exec('git', ['show', `${manifest.sourceCommit}:convex/schema.ts`], { cwd: root });
+  const backup = { createdAt: new Date().toISOString(), sourceDeployment: manifest.convex.deployment,
+    compatibleSource: manifest.sourceCommit, compatibleSchemaSha256: createHash('sha256').update(compatibleSchema).digest('hex'),
+    includeFileStorage: true, retention: 'private-outside-git-through-hosted-review' };
+  await writeFile(join(backupDir, 'record.json'), JSON.stringify({ ...backup, archive, priorOwnerOrigin: manifest.vercel.ownerOrigin, testAliases: manifest.testAliases }, null, 2), { mode: 0o600 });
+  console.log(`Private pre-refresh export retained at ${backupDir}.`);
   fixture = await mkdtemp(join(tmpdir(), 'aigent-preview-deploy-'));
   // Stage source only. Never upload/read developer env files, CLI credentials,
   // account links, local backend state, test artifacts, or Git history.
@@ -31,6 +50,12 @@ try {
   console.log('Synchronizing the isolated Convex development backend.');
   await command(process.execPath, [convexCli, 'dev', '--once', '--env-file', selector, '--tail-logs', 'disable'], { cwd: fixture });
   await rm(selector);
+  if (assignments.length) {
+    const aliasConfig = join(fixture, '.env.preview-aliases');
+    await writeFile(aliasConfig, `AIGENT_ASSIGNED_PREVIEW=1\nAIGENT_PREVIEW_TEST_ALIASES='${JSON.stringify(assignments)}'\n`, { mode: 0o600 });
+    await command(process.execPath, [convexCli, 'env', 'set', '--from-file', aliasConfig, '--deployment', manifest.convex.reference], { cwd: fixture });
+    await rm(aliasConfig);
+  }
   await rm(join(fixture, 'node_modules'));
   console.log('Setting only the new project’s preview environment.');
   const values = {
@@ -51,7 +76,7 @@ try {
   const host = new URL(assignedUrl?.startsWith('https://') ? assignedUrl : `https://${assignedUrl}`).hostname;
   if (!/^[a-z0-9-]+\.vercel\.app$/.test(host)) throw new Error('No assigned deployment URL returned. Inspect the separate preview project.');
   const deployment = await vercelJson(`/v13/deployments/${host}`);
-  if (deployment.projectId !== project.id || deployment.target === 'production') throw new Error('Provider did not create a preview. The production build guard must remain enabled.');
+  assertPreviewDeployment(deployment);
   const id = deployment.id;
   // Pin the same exact authority on the backend. .invalid keeps unfinished tenant
   // routing explicit without claiming Vercel’s shared namespace.
@@ -61,6 +86,8 @@ try {
     manifest.vercel.previousPreview = { ownerOrigin: manifest.vercel.ownerOrigin, deploymentId: manifest.vercel.deploymentId, sourceCommit: manifest.sourceCommit };
   }
   manifest.status = 'deployed-awaiting-smoke';
+  manifest.preRefreshBackup = backup;
+  if (manifest.testAliases) manifest.testAliases.status = 'configured-awaiting-ready-deployment-and-alias-assignment';
   delete manifest.smoke;
   delete manifest.smokeCheckedAt;
   delete manifest.recovery;

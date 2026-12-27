@@ -11,7 +11,9 @@
     "dev:backend": "convex dev",
     "build:preview": "node scripts/build-preview.mjs",
     "deploy:preview": "node scripts/deploy-preview.mjs",
-    "smoke:preview": "node scripts/smoke-preview.mjs"
+    "smoke:preview": "node scripts/smoke-preview.mjs",
+    "aliases:preview": "node scripts/alias-preview.mjs",
+    "test:preview": "vitest run"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",
@@ -24,10 +26,13 @@
   "devDependencies": {
     "@clerk/backend": "^3.41.0",
     "@clerk/testing": "^2.3.22",
+    "@edge-runtime/vm": "^5.0.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^7.1.2"
+    "convex-test": "^0.0.76",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

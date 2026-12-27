@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile, cp, symlink, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { manifest, credentials, operator, root, vercelJson } from './preview-support.mjs';
+import { manifest, credentials, operator, root, vercelJson, assertPreviewDeployment } from './preview-support.mjs';
 import { recoveryDrill } from './recovery-preview.mjs';
 
 const expect = baseExpect.configure({ timeout: 20000 });
@@ -20,7 +20,8 @@ try {
   const origin = manifest.vercel.ownerOrigin;
   if (!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin ?? '') || manifest.convex.type !== 'dev') throw new Error('Deploy the isolated preview first.');
   const deployment = await vercelJson(`/v13/deployments/${manifest.vercel.deploymentId}`);
-  if (deployment.projectId !== manifest.vercel.projectId || deployment.target === 'production' || deployment.readyState !== 'READY' || `https://${deployment.url}` !== origin) throw new Error('Expected the exact ready preview deployment.');
+  assertPreviewDeployment(deployment, { ready: true });
+  if (`https://${deployment.url}` !== origin) throw new Error('Expected the exact ready preview deployment.');
   stage = 'approved Clerk development instance';
   const keys = await credentials(); clerk = keys.clerk;
   process.env.CLERK_SECRET_KEY = keys.secretKey;

@@ -71,8 +71,8 @@ export function WebsitePanel({ businessId, storefrontOrigin, previewOnly = false
     <span className="status">{website.publishedAt ? 'Published' : 'Not published'}</span>
     {!previewOnly && <div className="desktop-only"><form onSubmit={saveAddress} key={website.hostname ?? 'no-address'}>
       <label htmlFor="website-hostname">Website hostname</label>
-      <input id="website-hostname" name="hostname" defaultValue={website.hostname ?? ''} placeholder={`your-business.${website.suffix}`} required disabled={addressSaving} maxLength={253} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="website-address-help" />
-      <p id="website-address-help">Choose an address ending in .{website.suffix}. Changing a live website's address takes effect immediately; its saved content stays the same.</p>
+      <input id="website-hostname" name="hostname" defaultValue={website.hostname ?? ''} placeholder={website.assignedPreviewHostname ?? `your-business.${website.suffix}`} required disabled={addressSaving} maxLength={253} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="website-address-help" />
+      <p id="website-address-help">{website.assignedPreviewHostname ? `Your assigned test address is ${website.assignedPreviewHostname}.` : `Choose an address ending in .${website.suffix}.`} {website.suffix.endsWith('.invalid') && 'Addresses ending in .invalid are placeholders and cannot open on the public internet.'} Changing a live website's address takes effect immediately; its saved content stays the same.</p>
       <div className="actions"><button disabled={addressSaving}>{addressSaving ? 'Saving address…' : 'Save website address'}</button></div>
       <p aria-live="polite">{addressMessage}</p>
     </form>

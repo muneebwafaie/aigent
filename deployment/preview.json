@@ -36,6 +36,61 @@
     "jwtAudience": "convex"
   },
   "tenantHttpsPublication": "unverified-no-controlled-wildcard-domain",
+  "testAliases": {
+    "status": "planned-awaiting-reviewed-deploy-and-assignment",
+    "assignments": [
+      {
+        "label": "A",
+        "hostname": "aigent-test6-a-6686c4.vercel.app",
+        "businessId": "j57expz5r3ngkhxbmvzzxq8ej58mwwem",
+        "previousHostname": "test-6-a.preview-storefront.invalid"
+      },
+      {
+        "label": "B",
+        "hostname": "aigent-test6-b-6686c4.vercel.app",
+        "businessId": "j576fwyhcwms7afa3e0hcbz2518mwjm5",
+        "previousHostname": "test-6-b.preview-storefront.invalid"
+      }
+    ],
+    "providerPreflight": {
+      "cliVersion": "69.10.0",
+      "aliasHelp": "vercel alias set api-ownv3nc9f8.vercel.app my-api.vercel.app",
+      "documentation": "https://vercel.com/docs/cli/alias",
+      "lookupResult": "both-404-in-authenticated-scope-not-reserved-global-availability-unproven",
+      "projectIdentity": "exact-pinned-project-and-account-confirmed",
+      "checkedAt": "2026-12-27T15:11:14.167Z",
+      "metadata": {
+        "checkedAt": "2026-12-27T15:11:14.167Z",
+        "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
+        "accountId": "team_BDwViNdBAXzGUUdQvZXmNdD8",
+        "deploymentId": "dpl_J2UcoSF8CBynG9LhXPtXEfDYnhW6",
+        "aliases": [
+          {
+            "hostname": "aigent-test6-a-6686c4.vercel.app",
+            "previous": null
+          },
+          {
+            "hostname": "aigent-test6-b-6686c4.vercel.app",
+            "previous": null
+          }
+        ],
+        "note": "Absent aliases are not reserved; global availability is confirmed only by assignment."
+      }
+    },
+    "verification": "not-run-no-provider-or-hostname-mutation-in-implementation-stage",
+    "implementationChecks": {
+      "checkedAt": "2026-12-27T15:13:03.618Z",
+      "baseCommit": "c8486dd4b9dd5f413f18f028f1ba7cf386297e13",
+      "tdd": "observed-red-green-at-public-Convex-and-CLI-seams",
+      "focusedPreviewChecks": 16,
+      "productionModeStorefrontChecks": 6,
+      "optimizedBuild": "passed-in-production-mode-regression",
+      "rootAndConvexTypes": "passed",
+      "fixtureAndProcessCleanup": "passed",
+      "hostedCodeOrAliasWrites": "none",
+      "hostedHttps": "pending-parent-review-and-stage-two"
+    }
+  },
   "productionActivation": "not-authorized",
   "legacyChanges": "none",
   "sourceCommit": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a",
