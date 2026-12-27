@@ -29,3 +29,49 @@ Recorded coverage includes persisted website merchandise activity and website/ph
 ## Verification
 
 Approved seams: real owner/customer dashboard and published storefront; public application Convex functions for concurrent/reference/access checks, all against isolated local persisted Convex and the approved Clerk development instance. Commands use the shared E2E lock. Evidence and limitations are recorded after execution below.
+
+Prepared branch ancestry was verified at required integration `0ea6297b10e8706cdf2473e643d15180f299175a`. The initial tracer failed root TypeScript checking at the absent public `customerHistory.list` interface before implementation. Extending the cross-channel slice separately failed at the absent order/inquiry ID and candidate-type support, then both root and Convex TypeScript passed. These are compile-time red observations, not claimed browser failures for missing controls.
+
+The first serialized development run passed setup and the entire explicit unnamed-walk-in → UPI receipt → separately approved cash refund journey (2 of 3 checks passed, 2.8 minutes overall). The cross-channel storefront journey timed out because its script clicked the disabled Add to cart control without choosing the product variant. The script now explicitly selects M/Blue. The implementation did not need changing for that test-script error. Fixture `/tmp/aigent-e2e-g0J4XU` and its recorded backend/runner/Next PIDs (842978, 843627, 843644, 843659, 843671) were absent after wrapper cleanup; no progressing foreign suite was interrupted.
+
+After that run completed, merged integration `05b8661` (actual #19 order cancellation/return/refund ledger) as local merge `454e88c`. The single schema import conflict retained both additive customer associations and the actual order refund schema. No source money/lifecycle modules were replaced. The cross-channel journey now verifies the actual owner return approval → refund approval → external refund recording workflow, with gross/refunded/net projections and immutable source records. No fake refund table, invented status fixture or dependency wait is used.
+
+The focused post-merge development run reached a real recorded order refund and failed history as intended before ledger integration: gross collection was ₹1,200.50, while history still incorrectly showed refunded ₹0.00/net ₹1,200.50. Setup passed and the single journey failed in 40.4 seconds overall. The history projection now reads actual `orderRefunds`, independently checks its business/order/original-receipt/source/currency relationship, and subtracts the recorded refund. Refund approval and return approval still cause no subtraction. Confirmed order cancellation also removes uncollected value without rewriting collections or fulfillment.
+
+The affected optimized selection includes the six new history/access workflows and the existing customer directory/import regressions. It does not rerun unrelated finance, stock or scheduling suites solely for counts:
+
+```sh
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e -- customer-history.spec.ts customer-history-access.spec.ts customers.spec.ts customer-import.spec.ts
+npm run typecheck
+npx tsc --noEmit --project convex/tsconfig.json
+git diff --check
+```
+
+## Public owner application interfaces
+
+- `customerHistory.candidates({ businessId, customerId, kind, paginationOpts })`: inspect real persisted records of `order|appointment|inquiry`, with their present explicit customer and association version. It includes unlinked and already-linked records; no contact similarity is an identity decision.
+- `customerHistory.change({ businessId, customerId, kind, recordId, expectedVersion, requestKey })`: associate/reassign to the selected customer, or unlink with `customerId: null`. The result is the committed association version. Exact replay returns that old acknowledgement and does not promise that a later owner's decision is still unchanged; reactive reads supply current state.
+- `customerHistory.list({ businessId, customerId, paginationOpts })`: page the current customer's actual associated source records in original creation order, with live operational and immutable money projections.
+- `customerHistory.spending({ businessId, customerId })`: separate integer INR paise collections, refunds, net and uncollected value, plus `complete` to distinguish all-associated coverage from the newest-100 bound.
+
+No anonymous read or mutation is exported. History projections omit source bearer digests, submission signatures, request keys and finance actor/private-note fields. Customer import revisions are unchanged by association changes because no directory contact fields are written. Existing directory edits still invalidate outstanding import previews normally.
+
+### Scripted service outcome
+
+The optimized owner journey explicitly selected an unnamed/unlinked walk-in for a ₹450.01 saved service. It recorded a full external UPI receipt, then a separately approved full external cash refund. History showed collected ₹450.01, refunded ₹450.01 and net ₹0.00 while retaining walk-in source. Republishing that service at ₹990.99 did not reprice the existing record or money. Completion at its saved service end appeared as completed in history with unchanged original creation time. Reassignment moved its gross/refund totals to the deliberately selected second person sharing the same contact; unlinking removed those totals from customer history while the actual immutable money view remained exactly unchanged.
+
+This is a persisted synthetic application demonstration against isolated development data. It is not an actual external transfer, live business pilot, measured owner effort or evidence of subscription willingness to pay.
+
+The affected optimized selection completed **23 of 24 checks in 6.5 minutes**. All three money/source history journeys, concurrent reassignment/retry and 101-record pagination journeys, all eight import regressions and all nine directory regressions passed. The one access journey failed during its test setup when it attempted to sign the outsider into owner B's already-authenticated browser context. Earlier real-reference assertions in that journey had passed, but anonymous/outsider/revoked-history checks were not completed in this attempt. The outsider now has a separate browser context. No production behavior was changed for this fixture correction, and only that entire affected journey is reselected:
+
+```sh
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e -- customer-history-access.spec.ts -g 'identical contacts'
+```
+
+The 24-check fixture `/tmp/aigent-e2e-mFwu7J` and recorded wrapper/backend/runner/Next PIDs (850587, 850637, 850908, 850922, 850938, 851295) were absent after cleanup. Rechecked latest integration `05b8661` after the progressing selection completed; `git merge integration/basic-tier-pilot --no-edit` reported already up to date. The preview smoke cleanup additionally refuses association rows or their persisted change acknowledgements; that hosted-only operator path was reviewed and typechecked, never invoked or deployed.
+
+The corrected focused optimized recheck passed **both checks in 38.5 seconds**, including setup and the complete independent authorization/reference journey (26.2 seconds). It rebuilt the optimized app and completed anonymous, unrelated signed-in, foreign-business and revoked-owner denial for every history query and association change, including known-successful request-key retries and unlinking. Revocation removed the open history, and mismatched customer routes exposed no foreign person. Real same-contact A/B records remained separate. All **24 distinct selected checks** now have passing optimized evidence across the 23/24 selection and this 2/2 recheck; this is not a claim of a second uninterrupted full selection or a full-repository suite.
+
+The final focused fixture `/tmp/aigent-e2e-uvtkmV` and recorded wrapper/backend/runner/build/server process IDs were absent after successful development-identity cleanup. No lasting Next server from this checkout remained. Root TypeScript, Convex TypeScript and whitespace checks passed, and latest integration was checked again before the final commit.
+
+No remaining observed gap exists in the implemented owner workflows. Totals intentionally cover at most the newest 100 associated source records and disclose that limit; paginated older history remains available. Full receipts/refunds retain the source modules' Basic limits. The hosted cleanup guard was only reviewed/typechecked. No production auth/configuration, external payment or messaging, deployment, DNS, push, PR or GitHub issue/comment mutation was performed.

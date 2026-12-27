@@ -14,7 +14,7 @@ type Change = FunctionArgs<typeof api.customerHistory.change>;
 export function CustomerHistory({ businessId, customerId }: { businessId: Id<'businesses'>; customerId: Id<'customers'> }) {
   const history = usePaginatedQuery(api.customerHistory.list, { businessId, customerId }, { initialNumItems: 20 });
   const spending = useQuery(api.customerHistory.spending, { businessId, customerId });
-  return <section aria-label="Recorded customer history"><h2>Recorded customer history</h2>
+  return <section className="customer-history" aria-label="Recorded customer history"><h2>Recorded customer history</h2>
     <p>Only records explicitly selected by an owner appear here. Shared names, phone numbers and emails never combine people.</p>
     <p>Unrecorded shop sales and services are unavailable; this is not total business income.</p>
     <section className="card" aria-label="Recorded spending"><h3>Recorded spending</h3>{spending ? <>
@@ -23,7 +23,7 @@ export function CustomerHistory({ businessId, customerId }: { businessId: Id<'bu
     </> : <p>Loading recorded spending…</p>}</section>
     {history.status === 'LoadingFirstPage' ? <p>Loading history…</p> : !history.results.length && <p>No associated records yet.</p>}
     <p>Newest original record first. Associating an old record does not change when it was created.</p>
-    {history.results.map(record => <article key={record.recordId} className="card" aria-label={`History record ${record.recordId}`}><RecordDetails record={record} /><AssociationButton businessId={businessId} record={record} customerId={null} label="Unlink from this customer" /></article>)}
+    {history.results.map(record => <article key={record.recordId} className="card" aria-label={`History record ${record.recordId}`}><RecordDetails record={record} /><AssociationButton key={record.version} businessId={businessId} record={record} customerId={null} label="Unlink from this customer" /></article>)}
     {history.status === 'CanLoadMore' && <button onClick={() => history.loadMore(20)}>Load more history</button>}
     <Candidates businessId={businessId} customerId={customerId} />
   </section>;

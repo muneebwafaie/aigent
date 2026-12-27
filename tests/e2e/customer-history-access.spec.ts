@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import type { FunctionReturnType } from 'convex/server';
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
@@ -62,6 +63,7 @@ test('two owner sessions reassign and unlink deliberately while concurrent chang
 test('identical contacts never cross business boundaries and every history operation independently checks access and real references', async ({ page, browser }) => {
   test.setTimeout(120000);
   const context = await browser.newContext();
+  const outsiderContext = await browser.newContext();
   try {
     const pageB = await context.newPage();
     const [a, b] = await Promise.all([prepare(page, 'a'), prepare(pageB, 'b')]);
@@ -82,7 +84,7 @@ test('identical contacts never cross business boundaries and every history opera
       }
     }
     const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
-    const outsiderPage = await context.newPage(); await signIn(outsiderPage, 'outsider'); const outsider = await directClient(outsiderPage);
+    const outsiderPage = await outsiderContext.newPage(); await signIn(outsiderPage, 'outsider'); const outsider = await directClient(outsiderPage);
     async function denied(client: ConvexHttpClient) {
       const scope = { businessId: a.businessId, customerId: a.customerId };
       await expect(client.query(api.customerHistory.list, { ...scope, paginationOpts })).rejects.toThrow(/Sign in again|unavailable to your account/);
@@ -103,7 +105,7 @@ test('identical contacts never cross business boundaries and every history opera
     await page.goto(`/dashboard/${a.businessId}/customers/${b.customerId}`);
     await expect(page.getByRole('heading', { name: 'Workspace unavailable', exact: true })).toBeVisible();
     await expect(page.getByText('b Shared contact', { exact: true })).toHaveCount(0);
-  } finally { await context.close(); }
+  } finally { await Promise.all([context.close(), outsiderContext.close()]); }
 });
 
 test('older persisted activity remains pageable and spending clearly bounds its newest-record coverage', async ({ page }) => {
@@ -123,7 +125,7 @@ test('older persisted activity remains pageable and spending clearly bounds its 
   const submissions: Id<'inquirySubmissions'>[] = [];
   let cursor: string | null = null;
   do {
-    const result = await owner.client.query(api.forms.listSubmissions, { businessId: owner.businessId, formId, paginationOpts: { cursor, numItems: 20 } });
+    const result: FunctionReturnType<typeof api.forms.listSubmissions> = await owner.client.query(api.forms.listSubmissions, { businessId: owner.businessId, formId, paginationOpts: { cursor, numItems: 20 } });
     submissions.push(...result.page.map(row => row.submissionId));
     cursor = result.isDone ? null : result.continueCursor;
   } while (cursor);

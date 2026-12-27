@@ -2,10 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
+import { setAppointmentClock } from './appointment-clock';
 import { signIn, directClient, provisionCapabilityBusiness, ownerAccess } from './support';
 
 const fixtures: Awaited<ReturnType<typeof provisionCapabilityBusiness>>[] = [];
-test.afterEach(async () => { for (const owner of fixtures.splice(0)) await ownerAccess(owner, false); });
+let clockChanged = false;
+test.afterEach(async () => { if (clockChanged) { await setAppointmentClock('2030-01-07T03:30:00Z'); clockChanged = false; } for (const owner of fixtures.splice(0)) await ownerAccess(owner, false); });
 async function prepare(page: Page, hostname: string, role: 'a' | 'b' = 'a') {
   const identity = await provisionCapabilityBusiness(await signIn(page, role)); fixtures.push(identity);
   const businessId = identity.businessId as Id<'businesses'>, client = await directClient(page);
@@ -28,6 +30,7 @@ test('owner explicitly associates an unnamed walk-in and sees actual collections
   const [customerId, otherId] = await Promise.all([owner.createCustomer('Meera History'), owner.createCustomer('Ravi Shared Phone')]);
   const appointmentId = await owner.client.mutation(api.appointmentManual.book, { businessId: owner.businessId, serviceId: owner.serviceId, source: 'walk-in', localStartsAt: '2030-01-07T10:00' });
   const saved = await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } });
+  const original = (await owner.client.query(api.customerHistory.candidates, { businessId: owner.businessId, customerId, kind: 'appointment', paginationOpts: { numItems: 20, cursor: null } })).page[0];
   expect((await owner.client.query(api.customerHistory.list, { businessId: owner.businessId, customerId, paginationOpts: { numItems: 20, cursor: null } })).page).toEqual([]);
   await page.goto(`/dashboard/${owner.businessId}/customers/${customerId}`);
   await expect(page.getByRole('heading', { name: 'Recorded customer history', exact: true })).toBeVisible();
@@ -62,8 +65,31 @@ test('owner explicitly associates an unnamed walk-in and sees actual collections
   await expect(entry).toContainText('Refund · cash · ₹450.01');
   await expect(page.getByText('Unrecorded shop sales and services are unavailable; this is not total business income.', { exact: true })).toBeVisible();
   expect(await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).toEqual(saved);
+  await owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId: owner.serviceId, details: { name: 'New cut price', description: 'Changed after booking', pricePaise: 99099, durationMinutes: null, afterBufferMinutes: null } });
+  await owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId: owner.serviceId, publish: true });
+  clockChanged = true;
+  await setAppointmentClock('2030-01-07T05:00:00Z');
+  await page.goto(`/dashboard/${owner.businessId}`);
+  await appointment.getByRole('button', { name: 'Mark completed', exact: true }).click();
+  await expect(appointment.getByText('Attendance: Completed', { exact: true })).toBeVisible();
+  await page.goto(`/dashboard/${owner.businessId}/customers/${customerId}`);
+  await expect(entry).toContainText('Attendance: completed');
+  await expect(entry).toContainText('Saved cut');
+  await expect(entry).toContainText('Saved order/service value: ₹450.01');
+  expect((await owner.client.query(api.customerHistory.list, { businessId: owner.businessId, customerId, paginationOpts: { numItems: 20, cursor: null } })).page[0]).toMatchObject({ createdAt: original.createdAt, source: 'walk-in', valuePaise: 45001, collectedPaise: 45001, refundedPaise: 45001, netPaise: 0 });
+
   await page.goto(`/dashboard/${owner.businessId}/customers/${otherId}`);
   await expect(page.getByText('No associated records yet.', { exact: true })).toBeVisible();
+  const moneyBefore = await owner.client.query(api.appointmentPayments.ownerView, { businessId: owner.businessId, appointmentId });
+  await page.getByRole('article', { name: `Available record ${appointmentId}`, exact: true }).getByRole('button', { name: 'Reassign from Meera History to this customer', exact: true }).click();
+  await expect(summary).toContainText('Collected: ₹450.01');
+  await expect(summary).toContainText('Refunded: ₹450.01');
+  expect(await owner.client.query(api.customerHistory.spending, { businessId: owner.businessId, customerId })).toMatchObject({ collectedPaise: 0, refundedPaise: 0, netPaise: 0 });
+  await entry.getByRole('button', { name: 'Unlink from this customer', exact: true }).click();
+  await expect(page.getByText('No associated records yet.', { exact: true })).toBeVisible();
+  await expect(summary).toContainText('Collected: ₹0.00');
+  expect(await owner.client.query(api.appointmentPayments.ownerView, { businessId: owner.businessId, appointmentId })).toEqual(moneyBefore);
+
 });
 
 test('existing website orders and inquiries join service history while unpaid value stays separate from money', async ({ page, browser, request }) => {
@@ -135,5 +161,61 @@ test('existing website orders and inquiries join service history while unpaid va
     await expect(page.getByText('Meera asks for alterations, 9876543210', { exact: true })).toBeVisible();
     expect(await owner.client.query(api.forms.getSubmission, { businessId: owner.businessId, formId, submissionId: submission.submissionId })).toEqual(inquiryBefore);
     expect((await owner.client.query(api.orders.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page.find(row => row.orderId === paid.orderId)).toEqual(paidBefore);
+    await page.goto(`/dashboard/${owner.businessId}`);
+    const order = page.getByRole('article', { name: 'Order for Meera Across Channels', exact: true });
+    await order.getByLabel('Full return reason', { exact: true }).fill('All merchandise returned');
+    await order.getByRole('button', { name: 'Approve full merchandise return', exact: true }).click();
+    await order.getByLabel('Refund approval reason', { exact: true }).fill('Owner approves the actual receipt refund');
+    await order.getByRole('button', { name: 'Approve full external refund', exact: true }).click();
+    await expect(order.getByRole('button', { name: 'Record full external refund', exact: true })).toBeVisible();
+    expect(await owner.client.query(api.customerHistory.spending, { businessId: owner.businessId, customerId })).toMatchObject({ collectedPaise: 120050, refundedPaise: 0, netPaise: 120050 });
+    await order.getByLabel('External refund method', { exact: true }).selectOption('upi');
+    await order.getByLabel('Refund reference', { exact: true }).fill('Returned outside the platform');
+    await order.getByRole('button', { name: 'Record full external refund', exact: true }).click();
+    await expect(order.getByText('This refund record and the original gross receipt are permanent.', { exact: true })).toBeVisible();
+    const refundedBefore = (await owner.client.query(api.orders.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page.find(row => row.orderId === paid.orderId)!;
+    await page.goto(`/dashboard/${owner.businessId}/customers/${customerId}`);
+    await expect(summary).toContainText('Collected: ₹1,200.50');
+    await expect(summary).toContainText('Refunded: ₹1,200.50');
+    await expect(summary).toContainText('Net spending: ₹0.00');
+    await expect(paidEntry).toContainText('Refund · upi · ₹1,200.50');
+    expect(refundedBefore).toMatchObject({ source: 'website', submittedAt: paid.submittedAt, totalPaise: 120050, items: paid.items, collectedPaise: 120050, refundedPaise: 120050, netCollectedPaise: 0 });
+    const refundCommand = { businessId: owner.businessId, orderId: paid.orderId, amountPaise: 120050, method: 'upi' as const, reference: 'Returned outside the platform', note: '', operationId: refundedBefore.refundAudit!.operationId };
+    await Promise.all([owner.client.mutation(api.orderAdjustments.recordRefund, refundCommand), owner.client.mutation(api.orderAdjustments.recordRefund, refundCommand)]);
+    expect(await owner.client.query(api.customerHistory.spending, { businessId: owner.businessId, customerId })).toMatchObject({ collectedPaise: 120050, refundedPaise: 120050, netPaise: 0 });
+    expect((await owner.client.query(api.orders.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page.find(row => row.orderId === paid.orderId)).toEqual(refundedBefore);
+    const pageB = await visitors.newPage();
+    const b = await prepare(pageB, 'history-foreign.localhost', 'b');
+    const foreignCustomer = await b.createCustomer('Same Meera Across Channels');
+    for (const [kind, recordId] of [['order', paid.orderId], ['inquiry', submission.submissionId], ['appointment', phone]] as const) {
+      await expect(b.client.mutation(api.customerHistory.change, { businessId: b.businessId, customerId: foreignCustomer, kind, recordId, expectedVersion: 0, requestKey: crypto.randomUUID() })).rejects.toThrow(/Record unavailable/);
+      await expect(b.client.mutation(api.customerHistory.change, { businessId: b.businessId, customerId: null, kind, recordId, expectedVersion: 0, requestKey: crypto.randomUUID() })).rejects.toThrow(/Record unavailable/);
+      await expect(owner.client.mutation(api.customerHistory.change, { businessId: owner.businessId, customerId: foreignCustomer, kind, recordId, expectedVersion: 1, requestKey: crypto.randomUUID() })).rejects.toThrow(/Customer unavailable/);
+      expect((await b.client.query(api.customerHistory.candidates, { businessId: b.businessId, customerId: foreignCustomer, kind, paginationOpts: { numItems: 20, cursor: null } })).page).toEqual([]);
+    }
+    expect((await b.client.query(api.customerHistory.list, { businessId: b.businessId, customerId: foreignCustomer, paginationOpts: { numItems: 20, cursor: null } })).page).toEqual([]);
+
+
   } finally { await visitors.close(); }
+});
+
+test('a named website visitor stays unlinked despite an exact directory contact and cancelled service value never becomes spending', async ({ page }) => {
+  test.setTimeout(90000);
+  const owner = await prepare(page, 'history-website.localhost');
+  const customerId = await owner.createCustomer('Exact directory visitor');
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const booking = await anonymous.action(api.appointmentLinks.book, { businessId: owner.businessId, hostname: owner.hostname, serviceId: owner.serviceId, startsAt: Date.parse('2030-01-07T11:00:00+05:30'), visitorName: 'Exact directory visitor', phone: '9876543210' });
+  await page.goto(`/dashboard/${owner.businessId}/customers/${customerId}`);
+  await expect(page.getByText('No associated records yet.', { exact: true })).toBeVisible();
+  const candidate = page.getByRole('article', { name: `Available record ${booking.appointmentId}`, exact: true });
+  await expect(candidate).toContainText('Source: website');
+  await candidate.getByRole('button', { name: 'Associate with this customer', exact: true }).click();
+  const history = page.getByRole('article', { name: `History record ${booking.appointmentId}`, exact: true });
+  await expect(history).toContainText('Uncollected value: ₹450.01');
+  await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: booking.appointmentId, expectedVersion: 0 });
+  await expect(history).toContainText('Attendance: cancelled');
+  await expect(history).toContainText('Uncollected value: ₹0.00');
+  await expect(page.getByRole('region', { name: 'Recorded spending', exact: true })).toContainText('Collected: ₹0.00');
+  const original = await owner.client.query(api.appointmentPayments.ownerView, { businessId: owner.businessId, appointmentId: booking.appointmentId });
+  expect(original).toMatchObject({ receipt: null, refund: null, netPaise: 0, outstandingPaise: 0 });
 });

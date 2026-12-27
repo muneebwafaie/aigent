@@ -54,19 +54,21 @@ async function project(ctx: QueryCtx, source: SourceRecord) {
   if (source.kind === 'order') {
     const order = source.record;
     const receipt = await ctx.db.query('orderReceipts').withIndex('by_order', q => q.eq('orderId', order._id)).unique();
-    if (receipt && (receipt.businessId !== order.businessId || receipt.orderId !== order._id)) throw new ConvexError('Money record unavailable.');
-    const collectedPaise = receipt?.amountPaise ?? 0;
+    if (receipt && (receipt.businessId !== order.businessId || receipt.orderId !== order._id || receipt.source !== order.source || receipt.currency !== order.currency)) throw new ConvexError('Money record unavailable.');
+    const refund = await ctx.db.query('orderRefunds').withIndex('by_order', q => q.eq('orderId', order._id)).unique();
+    if (refund && (!receipt || refund.businessId !== order.businessId || refund.orderId !== order._id || refund.receiptId !== receipt._id || refund.source !== order.source || refund.currency !== order.currency)) throw new ConvexError('Refund receipt unavailable.');
+    const collectedPaise = receipt?.amountPaise ?? 0, refundedPaise = refund?.amountPaise ?? 0;
     return { ...base, title: `Order P-${order._id}`, person: order.shopperName, phone: order.phone, source: order.source,
-      status: `Acceptance: ${order.acceptanceStatus} · Fulfillment: ${order.fulfillmentStatus} · Payment: ${order.paymentStatus}`,
-      valuePaise: order.totalPaise, uncollectedPaise: receipt || order.acceptanceStatus === 'rejected' ? 0 : order.totalPaise,
-      collectedPaise, refundedPaise: 0, netPaise: collectedPaise,
-      receipt: receipt ? { id: receipt._id, amountPaise: receipt.amountPaise, method: receipt.method, recordedAt: receipt.recordedAt } as Money : null, refund: null as Money,
+      status: `Acceptance: ${order.acceptanceStatus} · Fulfillment: ${order.fulfillmentStatus} · Payment: ${order.paymentStatus} · Cancellation: ${order.cancellationStatus ?? 'none'} · Return: ${order.returnRestock ? 'restocked' : order.returnApproval ? 'approved' : 'none'}`,
+      valuePaise: order.totalPaise, uncollectedPaise: receipt || order.acceptanceStatus === 'rejected' || order.cancellationStatus === 'confirmed' ? 0 : order.totalPaise,
+      collectedPaise, refundedPaise, netPaise: collectedPaise - refundedPaise,
+      receipt: receipt ? { id: receipt._id, amountPaise: receipt.amountPaise, method: receipt.method, recordedAt: receipt.recordedAt } as Money : null, refund: refund ? { id: refund._id, amountPaise: refund.amountPaise, method: refund.method, recordedAt: refund.recordedAt } as Money : null,
       detail: order.items.map(item => `${item.name} · ${item.size} · ${item.color} × ${item.quantity}`).join('; '), href: `/dashboard/${order.businessId}#order-management` };
   }
   const booking = source.record;
   const receipt = await ctx.db.query('appointmentMoney').withIndex('by_appointment_kind', q => q.eq('appointmentId', booking._id).eq('kind', 'receipt')).unique();
   const refund = await ctx.db.query('appointmentMoney').withIndex('by_appointment_kind', q => q.eq('appointmentId', booking._id).eq('kind', 'refund')).unique();
-  for (const entry of [receipt, refund]) if (entry && (entry.businessId !== booking.businessId || entry.appointmentId !== booking._id)) throw new ConvexError('Money record unavailable.');
+  for (const entry of [receipt, refund]) if (entry && (entry.businessId !== booking.businessId || entry.appointmentId !== booking._id || entry.source !== booking.source || entry.currency !== 'INR')) throw new ConvexError('Money record unavailable.');
   if (refund && (!receipt || refund.receiptId !== receipt._id)) throw new ConvexError('Refund receipt unavailable.');
   const collectedPaise = receipt?.amountPaise ?? 0, refundedPaise = refund?.amountPaise ?? 0;
   const money = (entry: typeof receipt): Money => entry ? { id: entry._id, amountPaise: entry.amountPaise, method: entry.method, recordedAt: entry.recordedAt } : null;
