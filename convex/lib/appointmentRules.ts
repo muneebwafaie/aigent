@@ -5,6 +5,7 @@ export const day = 24 * 60 * minute;
 export const hoursValidator = v.array(v.object({ closed: v.boolean(), open: v.number(), close: v.number() }));
 export const schedulingModel = v.union(v.literal('capacity'), v.literal('staff'));
 export const settingsFields = {
+  changeCutoffMinutes: v.optional(v.number()),
   capacity: v.number(), durationMinutes: v.number(), afterBufferMinutes: v.number(),
   startSpacingMinutes: v.number(), minimumNoticeMinutes: v.number(), horizonDays: v.number(), hours: hoursValidator,
 };
@@ -13,19 +14,20 @@ export const serviceValidator = v.object({
   durationMinutes: v.union(v.number(), v.null()), afterBufferMinutes: v.union(v.number(), v.null()),
 });
 export type ServiceDetails = Infer<typeof serviceValidator>;
-export type AppointmentSettings = { model?: 'capacity' | 'staff'; capacity: number; durationMinutes: number; afterBufferMinutes: number; startSpacingMinutes: number; minimumNoticeMinutes: number; horizonDays: number; hours: Infer<typeof hoursValidator> };
+export type AppointmentSettings = { changeCutoffMinutes?: number; model?: 'capacity' | 'staff'; capacity: number; durationMinutes: number; afterBufferMinutes: number; startSpacingMinutes: number; minimumNoticeMinutes: number; horizonDays: number; hours: Infer<typeof hoursValidator> };
 export const bookingArgs = {
   businessId: v.id('businesses'), hostname: v.string(), serviceId: v.id('appointmentServices'),
   startsAt: v.number(), visitorName: v.string(), phone: v.string(), staffId: v.optional(v.id('appointmentStaff')),
 };
 export function defaultSettings(): AppointmentSettings {
-  return { model: 'capacity', capacity: 1, durationMinutes: 30, afterBufferMinutes: 0, startSpacingMinutes: 15, minimumNoticeMinutes: 60, horizonDays: 30,
+  return { changeCutoffMinutes: 60, model: 'capacity', capacity: 1, durationMinutes: 30, afterBufferMinutes: 0, startSpacingMinutes: 15, minimumNoticeMinutes: 60, horizonDays: 30,
     hours: Array.from({ length: 7 }, (_, i) => ({ closed: i === 0, open: 540, close: 1020 })) };
 }
 function integer(value: number, min: number, max: number) { return Number.isInteger(value) && value >= min && value <= max; }
 export function validateSettings(settings: AppointmentSettings, timeZone: string) {
   try { new Intl.DateTimeFormat('en-GB', { timeZone }).format(0); }
   catch { throw new ConvexError('Choose a valid IANA time zone, such as Asia/Kolkata.'); }
+  if (!integer(settings.changeCutoffMinutes ?? 60, 0, 43_200)) throw new ConvexError('Choose a visitor change cutoff of 0–43200 minutes.');
   if (!timeZone.trim() || timeZone.length > 100 || !integer(settings.capacity, 1, 100) || !integer(settings.durationMinutes, 1, 720) ||
       !integer(settings.afterBufferMinutes, 0, 720) || !integer(settings.startSpacingMinutes, 5, 240) ||
       !integer(settings.minimumNoticeMinutes, 0, 43_200) || !integer(settings.horizonDays, 1, 90) ||

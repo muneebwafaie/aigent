@@ -73,8 +73,8 @@ function Confirmation({ businessId, access }: { businessId: Id<'businesses'>; ac
   const appointment = useQuery(api.appointments.privateView, { businessId, ...access });
   if (appointment === undefined) return <p role="status">Loading confirmation…</p>;
   if (!appointment) return <p>Your private link is unavailable. Contact the business to view your booking.</p>;
-  return <section className="card appointment-confirmation" aria-label="Appointment confirmation"><h3>Appointment confirmed</h3><AppointmentDetails appointment={appointment} />
-    <p><a href={appointmentLink(businessId, access.appointmentId, access.token)}>Save your private appointment link</a></p><p>Keep this link private. Anyone with it can view this appointment. No message has been sent.</p></section>;
+  return <section className="card appointment-confirmation" aria-label="Appointment confirmation"><h3>{appointment.status === 'cancelled' ? 'Appointment cancelled' : 'Appointment confirmed'}</h3><AppointmentDetails appointment={appointment} />
+    <p><a href={appointmentLink(businessId, access.appointmentId, access.token)}>Save your private appointment link</a></p><p>Keep this link private. Anyone with it can view and manage this appointment before the visitor cutoff. No message has been sent.</p></section>;
 }
 class BookingError extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

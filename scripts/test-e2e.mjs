@@ -135,7 +135,7 @@ try {
   await mkdir(join(fixture, 'convex'));
   await cp(join(root, 'convex/lib'), join(fixture, 'convex/lib'), { recursive: true });
   // Controlled server time is confined to this temporary deployment.
-  await writeFile(join(fixture, 'convex/lib/appointmentClock.ts'), "export function appointmentNow() { return Date.parse('2030-01-07T03:30:00Z'); }\n");
+  await writeFile(join(fixture, 'convex/lib/appointmentClock.ts'), "import { query } from '../_generated/server';\nexport function appointmentNow() { return Date.parse('2030-01-07T03:30:00Z'); }\nexport const controlledNow = query({ args: {}, handler: () => appointmentNow() });\n");
   await cp(join(root, 'convex/schema.ts'), join(fixture, 'convex/schema.ts'));
   await cp(join(root, 'package.json'), join(fixture, 'package.json'));
   await symlink(join(root, 'node_modules'), join(fixture, 'node_modules'), 'dir');
