@@ -3,6 +3,7 @@ import { query } from './_generated/server';
 import { requireOwner } from './lib/access';
 import { capabilitySetup } from './lib/capabilitySetup';
 import type { Doc } from './_generated/dataModel';
+import { deliveryResolved } from './lib/orderDelivery';
 
 const source = v.union(v.literal('all'), v.literal('website'), v.literal('phone'), v.literal('walk-in'));
 const method = v.union(v.literal('all'), v.literal('cash'), v.literal('upi'), v.literal('other'));
@@ -35,7 +36,8 @@ export const report = query({
     const ordersVisible = !!enabled?.commerce || !!orderHistory;
     const appointmentsVisible = !!enabled?.appointments || !!appointmentHistory;
     const visibility = { ordersVisible, appointmentsVisible };
-    const orders = empty(args.method === 'all'), appointments = empty(args.method === 'all');
+    const orders = { ...empty(args.method === 'all'), unresolvedDeliveryCount: args.method === 'all' ? 0 : null, provisionalValuePaise: args.method === 'all' ? 0 : null };
+    const appointments = empty(args.method === 'all');
     let rows = 0, bytes = 0;
     const encoder = new TextEncoder();
     function account(record: object | null) {
@@ -53,6 +55,11 @@ export const report = query({
       if (args.method === 'all') {
         if (args.source === 'all' || args.source === 'website') for await (const order of ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId).gte('_creationTime', start).lt('_creationTime', end))) {
           owned(order);
+          if (!deliveryResolved(order)) {
+            orders.unresolvedDeliveryCount = add(orders.unresolvedDeliveryCount!, 1);
+            orders.provisionalValuePaise = add(orders.provisionalValuePaise!, order.totalPaise);
+            continue;
+          }
           orders.valuePaise = add(orders.valuePaise!, order.totalPaise);
           if (order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed') {
             const receipt = await ctx.db.query('orderReceipts').withIndex('by_order', q => q.eq('orderId', order._id)).first();

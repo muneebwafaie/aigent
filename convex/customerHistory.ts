@@ -4,6 +4,7 @@ import { mutation, query, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { requireIdentity, requireOwner } from './lib/access';
 import { historyKind, historyRecordId } from './lib/customerHistorySchema';
+import { deliveryResolved } from './lib/orderDelivery';
 
 const scope = { businessId: v.id('businesses'), customerId: v.id('customers') };
 async function ownedCustomer(ctx: QueryCtx, businessId: Id<'businesses'>, customerId: Id<'customers'>) {
@@ -43,7 +44,7 @@ type SourceRecord = Awaited<ReturnType<typeof ownedRecord>>;
 type Money = { id: string; amountPaise: number; method: 'cash' | 'upi' | 'other'; recordedAt: number } | null;
 async function project(ctx: QueryCtx, source: SourceRecord) {
   const { record } = source;
-  const base = { recordId: record._id, kind: source.kind, createdAt: record._creationTime };
+  const base = { recordId: record._id, kind: source.kind, createdAt: record._creationTime, deliveryPending: false };
   if (source.kind === 'inquiry') {
     const inquiry = source.record;
     return { ...base, title: inquiry.definition.title, person: 'Inquiry response', phone: '', source: 'website', status: 'Status: received',
@@ -60,7 +61,8 @@ async function project(ctx: QueryCtx, source: SourceRecord) {
     const collectedPaise = receipt?.amountPaise ?? 0, refundedPaise = refund?.amountPaise ?? 0;
     return { ...base, title: `Order P-${order._id}`, person: order.shopperName, phone: order.phone, source: order.source,
       status: `Acceptance: ${order.acceptanceStatus} · Fulfillment: ${order.fulfillmentStatus} · Payment: ${order.paymentStatus} · Cancellation: ${order.cancellationStatus ?? 'none'} · Return: ${order.returnRestock ? 'restocked' : order.returnApproval ? 'approved' : 'none'}`,
-      valuePaise: order.totalPaise, uncollectedPaise: receipt || order.acceptanceStatus === 'rejected' || order.cancellationStatus === 'confirmed' ? 0 : order.totalPaise,
+      deliveryPending: !deliveryResolved(order),
+      valuePaise: order.totalPaise, uncollectedPaise: !deliveryResolved(order) || receipt || order.acceptanceStatus === 'rejected' || order.cancellationStatus === 'confirmed' ? 0 : order.totalPaise,
       collectedPaise, refundedPaise, netPaise: collectedPaise - refundedPaise,
       receipt: receipt ? { id: receipt._id, amountPaise: receipt.amountPaise, method: receipt.method, recordedAt: receipt.recordedAt } as Money : null, refund: refund ? { id: refund._id, amountPaise: refund.amountPaise, method: refund.method, recordedAt: refund.recordedAt } as Money : null,
       detail: order.items.map(item => `${item.name} · ${item.size} · ${item.color} × ${item.quantity}`).join('; '), href: `/dashboard/${order.businessId}#order-management` };
@@ -129,6 +131,6 @@ export const spending = query({
     await ownedCustomer(ctx, businessId, customerId);
     const links = await ctx.db.query('customerAssociations').withIndex('by_customer_created', q => q.eq('businessId', businessId).eq('customerId', customerId)).order('desc').take(101);
     const rows = await Promise.all(links.slice(0, 100).map(async link => project(ctx, await ownedRecord(ctx, businessId, link.recordId, link.kind))));
-    return { complete: links.length <= 100, collectedPaise: rows.reduce((sum, row) => sum + row.collectedPaise, 0), refundedPaise: rows.reduce((sum, row) => sum + row.refundedPaise, 0), netPaise: rows.reduce((sum, row) => sum + row.netPaise, 0), uncollectedPaise: rows.reduce((sum, row) => sum + row.uncollectedPaise, 0) };
+    return { complete: links.length <= 100, unresolvedDeliveryCount: rows.reduce((sum, row) => sum + (row.deliveryPending ? 1 : 0), 0), collectedPaise: rows.reduce((sum, row) => sum + row.collectedPaise, 0), refundedPaise: rows.reduce((sum, row) => sum + row.refundedPaise, 0), netPaise: rows.reduce((sum, row) => sum + row.netPaise, 0), uncollectedPaise: rows.reduce((sum, row) => sum + row.uncollectedPaise, 0) };
   },
 });
