@@ -63,6 +63,7 @@ try {
   manifest.status = 'deployed-awaiting-smoke';
   delete manifest.smoke;
   delete manifest.smokeCheckedAt;
+  delete manifest.recovery;
   manifest.sourceCommit = sha.trim();
   const { stdout: status } = await exec('git', ['status', '--porcelain'], { cwd: root });
   manifest.sourceHasUncommittedChanges = !!status.trim();
