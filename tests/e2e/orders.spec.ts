@@ -253,6 +253,7 @@ test('owner acceptance commits every saved line once and private links retain ac
     shopperName: 'Accepted shopper', phone: '9876543210', pickupArrangement: 'Friday afternoon' });
   const access = { businessId: shop.businessId, orderId: saved.orderId, token };
   const original = await anonymous.query(api.orders.privateView, access);
+  expect((await shop.client.query(api.analytics.conversions, { businessId: shop.businessId, days: 30, throughDay: Math.floor(Date.now() / 86_400_000), workflow: 'orders' })).count).toBe(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/dashboard/${shop.businessId}`);
   const record = page.getByRole('article', { name: 'Order for Accepted shopper', exact: true });
@@ -315,6 +316,8 @@ test('owner acceptance commits every saved line once and private links retain ac
     await published.getByLabel('Size and color').selectOption(shop.product.variants[0].id);
     await containsText(published, 'Available online: 3');
   } finally { await visitors.close(); }
+  await page.goto(`/dashboard/${shop.businessId}/analytics`);
+  await text(page.getByLabel('Saved order requests', { exact: true }), '1');
 });
 
 test('concurrent owner sessions compete for the last units without partial acceptance and explicitly reject the remaining request', async ({ page, browser, request }) => {

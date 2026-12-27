@@ -35,3 +35,14 @@ The first expanded focused run passed the built-in workflow, optional provider/p
 The corrected access and limit workflows passed with setup: **3 checks in 1.5 minutes**. This includes independent A/B/outsider/anonymous/revoked-owner operations, business-scoped configuration and totals, publication/hostname/movement checks, simultaneous duplicate visit admission, exactly 1,000 admitted visits from 1,001 attempts, and a visible capped day. Sixty actual persisted large inquiries then exhausted the explicit report budget and rendered unavailable across reload, while the owner submission list still exposed all 60 records. Public traffic saturation did not block inquiry persistence.
 
 No live PostHog receipt/account was exercised; its HTTP collector was substituted with a failing response. The 35-day scheduled expiry is registered on the real backend but was not advanced 35 days during E2E. Anonymous traffic is not bot-proof and can exhaust a business's allowance. These are pilot limits, not claims of verified unique people, guaranteed external delivery, or all-channel reporting.
+
+Merged integration `cefeb60` (#16 acceptance and #24 prospective appointment review) at `aad6198` before final production regression. The sole conflict retained both the diagnostic `bookingPolicy` snapshot and the analytics business/source index. The real accepted-order journey now checks one saved request before acceptance and one afterward, including repeated completed acceptance while payment remains unpaid. Pickup/private-link/retry journeys additionally assert saved totals of one and two, including after commerce withdrawal. No order transition hook or alternate acceptance path was added.
+
+
+The affected production selection on `aad6198` plus the added acceptance assertions passed **all 53 checks in 15.1 minutes**, including the optimized Next build:
+
+```sh
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e -- analytics.spec.ts orders.spec.ts appointments.spec.ts appointment-availability.spec.ts staff-appointments.spec.ts forms.spec.ts storefront.spec.ts access.spec.ts auth-flow.spec.ts
+```
+
+Playwright also selected the two `website-media-access.spec.ts` journeys through the access suffix. Coverage includes all five analytics journeys; six pickup/acceptance/import journeys with saved totals before/after retries and acceptance; capacity/staff/manual/block/conflict preservation; inquiry validation/publication/isolation; real session expiry, ended-session recovery and safe navigation; hostname/cache/publication boundaries; media ownership and invalid-image preservation. This is affected production verification, not a new full-repository suite claim. The wrapper completed successfully with no dedicated-development-user cleanup error. Fixture `/tmp/aigent-e2e-Lw3P1u` and backend/runner process group 796711 and Next server group 802984 were removed afterward.

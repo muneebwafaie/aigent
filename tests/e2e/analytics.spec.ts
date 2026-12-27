@@ -111,7 +111,9 @@ test('optional PostHog is explicitly configured, sends only anonymous visits and
     expect(delivery.body.event === 'storefront_visit').toBe(true);
     expect(delivery.body.api_key === 'phc_testProject000000000000').toBe(true);
     expect(/^[a-f0-9-]{36}$/.test(String(delivery.body.distinct_id))).toBe(true);
-    expect(JSON.stringify(delivery.body.properties) === JSON.stringify({ $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0' })).toBe(true);
+    const properties = delivery.body.properties as Record<string, unknown>;
+    expect(Object.keys(properties).sort()).toEqual(['$geoip_disable', '$ip', '$process_person_profile']);
+    expect(properties.$process_person_profile === false && properties.$geoip_disable === true && properties.$ip === '0.0.0.0').toBe(true);
     const form = visitor.getByRole('form', { name: 'Ask the shop', exact: true });
     await form.getByLabel('Your message', { exact: false }).fill('Private response content is not analytics.');
     await form.getByRole('button', { name: 'Send inquiry' }).click();
