@@ -101,3 +101,9 @@ export async function tokenDigest(token: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
+
+// Only explicit cancellation releases a saved interval early. Terminal attendance
+// still protects the remaining after-buffer; all intervals end half-open.
+export function hasProtectedCommitment(booking: { status: string; protectedEndsAt: number }, at: number): boolean {
+  return booking.status !== 'cancelled' && booking.protectedEndsAt > at;
+}

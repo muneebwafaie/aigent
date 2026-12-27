@@ -4,7 +4,7 @@ import { query, mutation, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { requireOwner, requireIdentity } from './lib/access';
 import { appointmentNow } from './lib/appointmentClock';
-import { calendarMinutes, candidates, effectiveService, hasCapacity, localDate, minute, tokenDigest } from './lib/appointmentRules';
+import { calendarMinutes, candidates, effectiveService, hasCapacity, hasProtectedCommitment, localDate, minute, tokenDigest } from './lib/appointmentRules';
 import { settingsFor, commitments } from './lib/appointmentAdmission';
 import { blockedIntervals, overlapsBlock } from './lib/appointmentBlocks';
 import { bookingPolicy } from './lib/appointmentPolicy';
@@ -27,7 +27,7 @@ async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmen
   const bookedModel = booking.schedulingModel ?? 'capacity';
   const issues: Infer<typeof conflictIssueValidator>[] = [];
   // The shared scan owns lifecycle protection (including future attendance buffers).
-  const committed = booking.protectedEndsAt > now ? await commitments(ctx, businessId, Math.max(booking.startsAt, now), booking.protectedEndsAt) : [];
+  const committed = hasProtectedCommitment(booking, now) ? await commitments(ctx, businessId, Math.max(booking.startsAt, now), booking.protectedEndsAt) : [];
   const active = committed.some(row => row._id === booking._id);
   let overlaps: { id: Id<'appointments'>; startsAt: number; protectedEndsAt: number }[] = [];
   let resourceBlocks: { start: number; end: number }[] = [];
