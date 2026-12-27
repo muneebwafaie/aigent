@@ -36,6 +36,15 @@ How the customer paid, such as cash, UPI or card. The same payment method can oc
 **External receipt**:
 An immutable owner record of money received outside the platform. Basic order receipts record the full accepted total in integer INR paise, with the payment method separate from the original transaction source. Recording a receipt changes neither fulfillment nor stock.
 
+**External refund**:
+An immutable owner record of approved money returned outside the platform, backed by an original external receipt. Gross collection stays intact; refunded and net collected amounts are shown separately. Approval or recording never releases or restocks merchandise.
+
+**Order cancellation request**:
+A shopper request through a scoped private link for the owner to confirm or decline. A confirmed cancellation releases accepted, unfulfilled commitments without adding online allocation; fulfilled merchandise requires a separate explicit sellable return restock.
+
+**Merchandise return**:
+An owner-approved return of previously fulfilled merchandise. Approval and refund recording do not restore online allocation. Only an explicit owner restock of received sellable units adds allocation.
+
 **Order fulfillment**:
 The owner's explicit confirmation that all accepted merchandise has been handed over. It consumes the saved quantities from both total online allocation and committed stock atomically; it does not record payment or make sold units available again.
 

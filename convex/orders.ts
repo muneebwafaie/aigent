@@ -6,6 +6,7 @@ import { requireIdentity, requireOwner } from './lib/access';
 import { hasPublishedCommerce } from './lib/catalogAccess';
 import { balanceDetails, commitOrderStock, consumeOrderStock, onlineBalance, ownedStockVariant } from './lib/onlineStock';
 import { externalPaymentMethod, requestArgs } from './lib/orderSchema';
+import { assertOrderNotCancelled } from './lib/orderLifecycle';
 import { tokenDigest } from './lib/appointmentRules';
 
 async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
@@ -29,12 +30,22 @@ async function receiptFor(ctx: QueryCtx, order: Doc<'orders'>) {
   if (receipt && receipt.businessId !== order.businessId) throw new ConvexError('Receipt unavailable in this business.');
   return receipt;
 }
+async function refundFor(ctx: QueryCtx, order: Doc<'orders'>) {
+  const refund = await ctx.db.query('orderRefunds').withIndex('by_order', q => q.eq('orderId', order._id)).unique();
+  if (refund && refund.businessId !== order.businessId) throw new ConvexError('Refund unavailable in this business.');
+  return refund;
+}
 // No token digests, retry signatures, receipt notes or owner audit IDs leave this projection.
-function orderView(order: Doc<'orders'>, receipt: Doc<'orderReceipts'> | null) {
+function orderView(order: Doc<'orders'>, receipt: Doc<'orderReceipts'> | null, refund: Doc<'orderRefunds'> | null) {
   return { orderId: order._id, reference: `P-${order._id}`, source: order.source, acceptanceStatus: order.acceptanceStatus,
     fulfillmentStatus: order.fulfillmentStatus, paymentStatus: order.paymentStatus,
+    cancellationStatus: order.cancellationStatus ?? 'none', cancellationReason: order.cancellationReason, cancellationRequestedAt: order.cancellationRequestedAt,
+    cancellationResolution: order.cancellationResolution, cancellationResolvedAt: order.cancellationResolvedAt,
+    returnStatus: order.returnRestock ? 'restocked' : order.returnApproval ? 'approved' : 'none',
+    refundStatus: refund ? 'recorded' : order.refundApproval ? 'approved' : 'none', refundedPaise: refund?.amountPaise ?? 0, netCollectedPaise: (receipt?.amountPaise ?? 0) - (refund?.amountPaise ?? 0),
+    refund: refund ? { amountPaise: refund.amountPaise, currency: refund.currency, method: refund.method, recordedAt: refund.recordedAt } : null,
     collectedPaise: receipt?.amountPaise ?? 0,
-    outstandingPaise: order.acceptanceStatus === 'accepted' ? order.totalPaise - (receipt?.amountPaise ?? 0) : 0,
+    outstandingPaise: order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed' ? order.totalPaise - (receipt?.amountPaise ?? 0) : 0,
     receipt: receipt ? { amountPaise: receipt.amountPaise, currency: receipt.currency, method: receipt.method, recordedAt: receipt.recordedAt } : null,
     acceptedAt: order.acceptedAt, rejectedAt: order.rejectedAt, rejectionReason: order.rejectionReason, fulfilledAt: order.fulfilledAt,
     businessName: order.businessName, businessContact: order.businessContact, whatsappPhone: order.whatsappPhone,
@@ -107,8 +118,8 @@ export const ownerList = query({
     await requireOwner(ctx, businessId);
     const result = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).order('desc').paginate(paginationOpts);
     return { ...result, page: await Promise.all(result.page.map(async order => {
-      const receipt = await receiptFor(ctx, order);
-      return { ...orderView(order, receipt), hasPrivateLink: !!order.tokenHash,
+      const receipt = await receiptFor(ctx, order), refund = await refundFor(ctx, order);
+      return { ...orderView(order, receipt, refund), refundApprovalAudit: order.refundApproval ?? null, refundAudit: refund ? { refundId: refund._id, receiptId: refund.receiptId, actorId: refund.actorId, operationId: refund.operationId, reference: refund.reference, note: refund.note, approvedAt: refund.approvedAt, approvedBy: refund.approvedBy } : null, returnAudit: order.returnApproval ? { ...order.returnApproval, restock: order.returnRestock ?? null } : null, cancellationAudit: order.cancellationOperationId ? { actorId: order.cancellationResolvedBy, operationId: order.cancellationOperationId } : null, hasPrivateLink: !!order.tokenHash,
         receiptAudit: receipt ? { receiptId: receipt._id, actorId: receipt.actorId, reference: receipt.reference, note: receipt.note, operationId: receipt.operationId } : null };
     })) };
   },
@@ -120,7 +131,7 @@ export const privateView = query({
     if (!businessId || !orderId || !/^[a-f0-9]{64}$/.test(token)) return null;
     const order = await ctx.db.get('orders', orderId);
     if (!order || order.businessId !== businessId || !order.tokenHash || await tokenDigest(token) !== order.tokenHash) return null;
-    return orderView(order, await receiptFor(ctx, order));
+    return orderView(order, await receiptFor(ctx, order), await refundFor(ctx, order));
   },
 });
 export const revokeLink = mutation({
@@ -137,6 +148,7 @@ export const accept = mutation({
   handler: async (ctx, { businessId, orderId }) => {
     await requireOwner(ctx, businessId);
     const order = await ownedOrder(ctx, businessId, orderId);
+    assertOrderNotCancelled(order);
     if (order.acceptanceStatus === 'rejected') throw new ConvexError('This request was rejected and cannot be accepted.');
     if (order.acceptanceStatus === 'accepted') {
       // Authorization and real references are checked even on completed retries.
@@ -153,6 +165,7 @@ export const reject = mutation({
   handler: async (ctx, { businessId, orderId, reason: input }) => {
     await requireOwner(ctx, businessId);
     const order = await ownedOrder(ctx, businessId, orderId), reason = input.trim();
+    assertOrderNotCancelled(order);
     if (order.acceptanceStatus === 'accepted') throw new ConvexError('This order is already accepted. Rejection cannot cancel accepted commitments.');
     if (!reason || reason.length > 500) throw new ConvexError('Explain the rejection in 1–500 characters. This reason is shown to the shopper.');
     if (order.acceptanceStatus === 'rejected') {
@@ -172,6 +185,7 @@ export const fulfill = mutation({
   handler: async (ctx, { businessId, orderId }) => {
     await requireOwner(ctx, businessId);
     const order = await ownedOrder(ctx, businessId, orderId);
+    assertOrderNotCancelled(order);
     if (order.acceptanceStatus !== 'accepted') throw new ConvexError('Accept this request before fulfilling it.');
     // Actual references and owner authorization still apply to completed retries.
     for (const item of order.items) await ownedStockVariant(ctx, { businessId, productId: item.productId, variantId: item.variantId });
@@ -190,6 +204,7 @@ export const recordReceipt = mutation({
   handler: async (ctx, { businessId, orderId, amountPaise, method, reference: inputReference, note: inputNote, operationId }) => {
     await requireOwner(ctx, businessId);
     const order = await ownedOrder(ctx, businessId, orderId);
+    assertOrderNotCancelled(order);
     for (const item of order.items) await ownedStockVariant(ctx, { businessId, productId: item.productId, variantId: item.variantId });
     const reference = inputReference.trim(), note = inputNote.trim();
     if (!Number.isSafeInteger(amountPaise) || amountPaise < 1 || !/^[A-Za-z0-9:_-]{8,100}$/.test(operationId) || reference.length > 120 || note.length > 500) throw new ConvexError('Use positive whole INR paise, a valid operation ID, a reference up to 120 characters and a note up to 500 characters.');

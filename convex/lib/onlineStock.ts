@@ -122,3 +122,48 @@ export async function consumeOrderStock(ctx: MutationCtx, order: Doc<'orders'>) 
   }
   return actor._id;
 }
+
+// A confirmed cancellation releases commitments only. Fulfilled merchandise has
+// already been consumed and must instead use an explicit sellable return action.
+export async function releaseCancelledOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
+  await requireOwner(ctx, order.businessId);
+  const actor = await requireIdentity(ctx);
+  if (!actor) throw new ConvexError('Sign in again to continue.');
+  if (order.acceptanceStatus !== 'accepted' || order.fulfillmentStatus !== 'unfulfilled' || order.cancellationStatus !== 'requested') throw new ConvexError('Only accepted, unfulfilled cancellation requests can release commitments.');
+  if (!order.items.length || order.items.length > 50 || new Set(order.items.map(item => item.variantId)).size !== order.items.length) throw new ConvexError('Invalid saved order lines. No stock was changed.');
+  for (const item of order.items) {
+    const reference = { businessId: order.businessId, productId: item.productId, variantId: item.variantId };
+    await ownedStockVariant(ctx, reference);
+    const balance = await onlineBalance(ctx, reference), before = balanceDetails(balance);
+    if (!balance || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || before.committedQuantity < item.quantity || before.allocatedQuantity < before.committedQuantity || !Number.isSafeInteger(before.revision + 1)) throw new ConvexError('An order commitment is unavailable. No units were released.');
+    const committedQuantity = before.committedQuantity - item.quantity, revision = before.revision + 1;
+    await ctx.db.patch('onlineStockBalances', balance._id, { committedQuantity, revision });
+    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
+      reason: 'cancellation_release', quantity: item.quantity, note: `Cancelled order P-${order._id}`, operationId: `order.cancel/${order._id}/${item.variantId}`,
+      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: before.allocatedQuantity,
+      committedBefore: before.committedQuantity, committedAfter: committedQuantity });
+  }
+}
+
+// Restock is an explicit merchandise decision, independent of cancellation and
+// money. The caller records the one full return restock in this transaction.
+export async function restockReturnedOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
+  await requireOwner(ctx, order.businessId);
+  const actor = await requireIdentity(ctx);
+  if (!actor) throw new ConvexError('Sign in again to continue.');
+  if (order.acceptanceStatus !== 'accepted' || order.fulfillmentStatus !== 'fulfilled' || !order.returnApproval || order.returnRestock) throw new ConvexError('Approve a fulfilled merchandise return before restocking it once.');
+  if (!order.items.length || order.items.length > 50 || new Set(order.items.map(item => item.variantId)).size !== order.items.length) throw new ConvexError('Invalid saved order lines. No stock was changed.');
+  for (const item of order.items) {
+    const reference = { businessId: order.businessId, productId: item.productId, variantId: item.variantId };
+    await ownedStockVariant(ctx, reference);
+    const balance = await onlineBalance(ctx, reference), before = balanceDetails(balance);
+    const allocatedQuantity = before.allocatedQuantity + item.quantity, revision = before.revision + 1;
+    if (!balance || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || !Number.isSafeInteger(allocatedQuantity) || !Number.isSafeInteger(revision) || before.allocatedQuantity < before.committedQuantity) throw new ConvexError('The returned allocation is invalid. No units were restocked.');
+    await ctx.db.patch('onlineStockBalances', balance._id, { allocatedQuantity, revision });
+    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
+      reason: 'sellable_return', quantity: item.quantity, note: `Sellable full return P-${order._id}`, operationId: `order.return/${order._id}/${item.variantId}`,
+      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: allocatedQuantity,
+      committedBefore: before.committedQuantity, committedAfter: before.committedQuantity });
+  }
+  return actor._id;
+}

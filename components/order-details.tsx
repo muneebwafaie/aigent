@@ -17,11 +17,13 @@ export function OrderDetails({ order }: { order: OrderView }) {
       <dt>Pickup instructions</dt><dd>{order.pickup.instructions}</dd><dt>Preferred pickup arrangement</dt><dd>{order.pickup.arrangement}</dd>
       {order.businessContact && <><dt>Contact the business</dt><dd>{order.businessContact}</dd></>}</dl>
     <p>Source: {order.source} · Acceptance: {order.acceptanceStatus} · Fulfillment: {order.fulfillmentStatus} · Payment: {order.paymentStatus}</p>
-    <dl><dt>Collected (INR)</dt><dd><span aria-label="Collected amount">{money(order.collectedPaise)}</span></dd><dt>Outstanding (INR)</dt><dd><span aria-label="Outstanding amount">{money(order.outstandingPaise)}</span></dd></dl>
+    <p>Cancellation: {order.cancellationStatus} · Return: {order.returnStatus} · Refund: {order.refundStatus}</p>{order.cancellationReason && <p>Cancellation requested: {order.cancellationReason}</p>}{order.cancellationResolution && <p>Cancellation resolution: {order.cancellationResolution}</p>}
+    <dl><dt>Collected (INR)</dt><dd><span aria-label="Collected amount">{money(order.collectedPaise)}</span></dd><dt>Refunded (INR)</dt><dd><span aria-label="Refunded amount">{money(order.refundedPaise)}</span></dd><dt>Net collected (INR)</dt><dd><span aria-label="Net collected amount">{money(order.netCollectedPaise)}</span></dd><dt>Outstanding (INR)</dt><dd><span aria-label="Outstanding amount">{money(order.outstandingPaise)}</span></dd></dl>
     {order.acceptanceStatus === 'requested' && <p>Payment is not due before acceptance.</p>}
     {order.acceptanceStatus === 'rejected' && <p>No payment is due for this rejected request.</p>}
+    {order.refund && <p>External refund recorded: {money(order.refund.amountPaise)} · Refund method: {paymentMethods[order.refund.method]} · {new Date(order.refund.recordedAt).toLocaleString()}</p>}
     {order.receipt && <p>External payment recorded: {money(order.receipt.amountPaise)} · Method: {paymentMethods[order.receipt.method]} · <time dateTime={new Date(order.receipt.recordedAt).toISOString()}>{new Date(order.receipt.recordedAt).toLocaleString()}</time></p>}
-    {order.acceptanceStatus === 'requested' ? <p>No stock is reserved. Wait for the retailer to accept and confirm pickup.</p>
+    {order.cancellationStatus === 'confirmed' ? <p>This order is cancelled. Original acceptance, fulfillment and payment history is retained. Any money returned is recorded separately.</p> : order.acceptanceStatus === 'requested' ? <p>No stock is reserved. Wait for the retailer to accept and confirm pickup.</p>
       : order.acceptanceStatus === 'accepted' ? order.fulfillmentStatus === 'fulfilled' ? <p>Your order has been fulfilled. Payment is shown separately.</p> : <p>Your request is accepted. The requested units are committed. Arrange pickup with the retailer.</p>
       : <p>Your request was rejected. No units were committed. Reason: {order.rejectionReason}</p>}
     {order.acceptedAt && <p>Accepted: <time dateTime={new Date(order.acceptedAt).toISOString()}>{new Date(order.acceptedAt).toLocaleString()}</time></p>}
