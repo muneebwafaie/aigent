@@ -59,3 +59,15 @@ New contention coverage passed for simultaneous identical private cancellation r
 The expanded existing access journey passed anonymous/outsider/A/B/foreign-record denial for every new owner operation and ledger query, including completed-command retries after membership revocation. Private wrong-record/wrong-business/invalid/revoked/reissued bearer actions and owner-only audit redaction passed. Existing cash/UPI/other receipts, immutable catalog snapshots, removed stable variant handling, atomic acceptance, reviewed-import commitment floors and stock history/contention all passed.
 
 Fixture `/tmp/aigent-e2e-nlazk8` and recorded backend/runner/build/Next/worker PIDs (836806, 837031, 837061, 837140, 837139, 837155, 837156, 837187, 837188, 837237, 837250, 837263) were absent after successful wrapper cleanup. No foreign process or progressing suite was stopped.
+
+After the progressing selection completed, merged latest integration `0ea6297` (#25 appointment attendance/external money). The only conflict was the smoke-cleanup refusal condition; it now preserves both `orderRefunds` and `appointmentMoney` protections, and the cleanup operation was not invoked. Both money schemas, glossary additions and generated API entries were retained. No order lifecycle, stock helper or order UI behavior changed in that merge. Post-merge root TypeScript, Convex TypeScript and whitespace checks passed. The previously passing order/stock selection is retained as evidence; an unrelated appointment suite is not repeated solely to increase the count.
+
+```sh
+npm run typecheck
+npx tsc --noEmit --project convex/tsconfig.json
+git diff --check
+```
+
+No remaining behavior gap is identified within #19's documented full-order model. #18 is still independent at this handoff: whichever slice merges second must also guard its actual `delivery.offerQuote` and `delivery.agree` before retry branches with `assertOrderNotCancelled`, hide new quote/agreement controls on confirmed cancellation, preserve readable quote/agreement history, and test actual cancellation/quote/receipt races alongside both `assertDeliveryResolved` and cancellation gates. No delivery state was fabricated here. The concrete order refund ledger contract was relayed to the parent for #29; customer-association/history spending must derive gross from actual receipts and refunded from actual refund records, with #29 owning the combined workflow test if it lands after #19.
+
+All evidence uses isolated local Convex and dedicated users in the already-approved Clerk development instance. No live payment/refund/message, new hosted resource, deployment, production auth configuration, push, PR or GitHub mutation was performed. This is a scripted application evaluation, not measured retailer effort, repeat usage, real money transfer or commercial pilot validation.

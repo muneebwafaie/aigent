@@ -85,7 +85,16 @@ A delivery charge set by the retailer for its delivery coverage. Delivery outsid
 The shared record of merchandise requested or purchased, shopper details, delivery arrangements, and total. WhatsApp communication and gateway payment relate to this record; order status and payment status are separate.
 
 **Appointment**:
-A reservation of staff time or slot capacity for one visitor receiving one listed service of a business-controlled duration. Free bookings confirm immediately without phone verification; paid bookings confirm after successful payment against a temporary hold. Salons are the reference customer, not a restriction on this model.
+A reservation of staff time or slot capacity for one visitor receiving one listed service of a business-controlled duration. Basic bookings confirm immediately without prepayment or phone verification; a priced service can be paid externally and recorded separately. Higher-tier prepaid bookings confirm after successful payment against a temporary hold. Salons are the reference customer, not a restriction on this model.
+
+**Appointment attendance**:
+The confirmed, completed, cancelled or no-show outcome of an appointment, independent of payment. Completed and no-show records retain any remaining protected after-buffer; cancellation releases protection.
+
+**External appointment receipt**:
+An owner's record of money already collected outside the platform for an appointment's full saved INR price, with its payment method independent of transaction source.
+
+**External appointment refund**:
+An explicit owner-approved record of the full receipt amount already returned outside the platform. It is separate from cancellation and retains the original receipt for reporting.
 
 **Staff-based scheduling**:
 An appointment model in which availability is based on a particular eligible staff member's calendar. The visitor can choose a staff member or any available staff member.
