@@ -6,6 +6,7 @@ import { requireOwner, requireIdentity } from './lib/access';
 import { defaultDelivery } from './lib/orderDelivery';
 import { ownedStockVariant } from './lib/onlineStock';
 import { tokenDigest } from './lib/appointmentRules';
+import { assertOrderNotCancelled } from './lib/orderLifecycle';
 
 async function ownedOrder(ctx: QueryCtx, businessId: Id<'businesses'>, orderId: Id<'orders'>) {
   await requireOwner(ctx, businessId);
@@ -28,6 +29,7 @@ export const offerQuote = mutation({
   args: { businessId: v.id('businesses'), orderId: v.id('orders'), expectedQuoteId: v.union(v.id('orderDeliveryQuotes'), v.null()), feePaise: v.number(), reason: v.string(), operationId: v.string() },
   handler: async (ctx, { businessId, orderId, expectedQuoteId, feePaise, reason: inputReason, operationId }) => {
     const order = await ownedOrder(ctx, businessId, orderId), reason = inputReason.trim();
+    assertOrderNotCancelled(order);
     if (!Number.isSafeInteger(feePaise) || feePaise < 0 || feePaise > 100_000_000 || !reason || reason.length > 500 || !/^[A-Za-z0-9:_-]{8,100}$/.test(operationId)) throw new ConvexError('Use a delivery fee from ₹0 to ₹10,00,000 in whole paise, an explanation of 1–500 characters and a valid operation ID.');
     const previous = await ctx.db.query('orderDeliveryQuotes').withIndex('by_business_operation', q => q.eq('businessId', businessId).eq('operationId', operationId)).unique();
     if (previous) {
@@ -57,6 +59,7 @@ export const agree = mutation({
     if (!businessId || !orderId || !/^[a-f0-9]{64}$/.test(token)) throw new ConvexError('Order link unavailable.');
     const order = await ctx.db.get('orders', orderId);
     if (!order || order.businessId !== businessId || !order.tokenHash || await tokenDigest(token) !== order.tokenHash) throw new ConvexError('Order link unavailable.');
+    assertOrderNotCancelled(order);
     const quoteId = ctx.db.normalizeId('orderDeliveryQuotes', inputQuote), delivery = order.delivery;
     if (!quoteId || !delivery || delivery.quoteId !== quoteId) throw new ConvexError('The delivery quote changed. Review the current quote before agreeing.');
     const quote = await ctx.db.get('orderDeliveryQuotes', quoteId);

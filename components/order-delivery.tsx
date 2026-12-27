@@ -42,7 +42,7 @@ export function OwnerDeliveryQuote({ businessId, order }: { businessId: Id<'busi
     try { await offer(args); setCommand(null); setRejected(false); setMessage('Delivery approved and quote offered. Shopper agreement is still required before payment or fulfillment.'); }
     catch (error) { setRejected(error instanceof ConvexError); setMessage(failure(error)); } finally { setBusy(false); }
   }
-  const canOffer = order.delivery && ['needs_quote', 'quoted'].includes(order.delivery.status) && order.acceptanceStatus !== 'rejected' && order.fulfillmentStatus === 'unfulfilled' && order.paymentStatus === 'unpaid';
+  const canOffer = order.delivery && ['needs_quote', 'quoted'].includes(order.delivery.status) && order.cancellationStatus !== 'confirmed' && order.acceptanceStatus !== 'rejected' && order.fulfillmentStatus === 'unfulfilled' && order.paymentStatus === 'unpaid';
   return <section className="order-delivery" aria-label="Delivery approval and quote"><h3>Delivery approval and quote</h3>
     {canOffer && <form key={order.delivery?.quoteId ?? 'initial'} onSubmit={submit}><p>Explicitly approve this address and offer the full delivery fee. The shopper must agree through their private link. This does not accept the order or commit stock.</p>
       <fieldset disabled={busy || !!command}><label>Quoted delivery fee (INR)<input name="fee" type="number" min="0" max="1000000" step="0.01" required defaultValue={order.delivery?.feePaise === undefined ? '' : (order.delivery.feePaise / 100).toFixed(2)} /></label>
@@ -59,7 +59,7 @@ export function OwnerDeliveryQuote({ businessId, order }: { businessId: Id<'busi
 export function ShopperDeliveryAgreement({ access, order }: { access: { businessId: string; orderId: string; token: string }; order: OrderView }) {
   const agree = useMutation(api.delivery.agree), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const delivery = order.delivery;
-  if (delivery?.status !== 'quoted' || !delivery.quoteId || order.acceptanceStatus === 'rejected') return null;
+  if (delivery?.status !== 'quoted' || !delivery.quoteId || order.cancellationStatus === 'confirmed' || order.acceptanceStatus === 'rejected') return null;
   const quoteId = delivery.quoteId;
   async function submit() {
     setBusy(true); setMessage('');

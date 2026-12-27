@@ -5,6 +5,7 @@ export const money = (paise: number) => new Intl.NumberFormat('en-IN', { style: 
 export const paymentMethods = { cash: 'Cash', upi: 'UPI', other: 'Other' };
 export const orderLink = (businessId: string, orderId: string, token: string) => `/order#${new URLSearchParams({ businessId, orderId, token })}`;
 export const deliveryIsFinal = (order: OrderView) => !order.delivery || ['standard', 'agreed'].includes(order.delivery.status);
+const deliveryLabels = { standard: 'standard fee', needs_quote: 'awaiting quote', quoted: 'awaiting agreement', agreed: 'agreed' };
 export function whatsappHandoff(order: OrderView) {
   const text = [`${order.delivery ? 'Delivery' : 'Pickup'} request ${order.reference} for ${order.businessName}`, ...order.items.map(i => `${i.name} · ${i.size} · ${i.color} × ${i.quantity}: ${money(i.lineTotalPaise)}`),
     `${deliveryIsFinal(order) ? 'Total' : 'Provisional amount; quote agreement required'}: ${money(order.totalPaise)} (INR)`, `Shopper: ${order.shopperName} · ${order.phone}`,
@@ -20,7 +21,7 @@ export function OrderDetails({ order }: { order: OrderView }) {
         : <><dt>Pickup instructions</dt><dd>{order.pickup.instructions}</dd><dt>Preferred pickup arrangement</dt><dd>{order.pickup.arrangement}</dd></>}
       {order.businessContact && <><dt>Contact the business</dt><dd>{order.businessContact}</dd></>}</dl>
     <p>Source: {order.source} · Acceptance: {order.acceptanceStatus} · Fulfillment: {order.fulfillmentStatus} · Payment: {order.paymentStatus}</p>
-    {order.delivery && <><p>Delivery: {order.delivery.status}{!deliveryIsFinal(order) ? ' · Provisional amount only. Delivery approval and an agreed quote are required before payment or fulfillment.' : order.delivery.status === 'standard' ? ' · Standard fee saved. Delivery eligibility does not accept the order.' : ' · Shopper agreed the final fee and total through the private link.'}</p>
+    {order.delivery && <><p>Delivery: {deliveryLabels[order.delivery.status]}{order.cancellationStatus === 'confirmed' ? ' · Historical arrangement. This cancelled order cannot have further payment or delivery actions.' : !deliveryIsFinal(order) ? ' · Provisional amount only. Delivery approval and an agreed quote are required before payment or fulfillment.' : order.delivery.status === 'standard' ? ' · Standard fee saved. Delivery eligibility does not accept the order.' : ' · Shopper agreed the final fee and total through the private link.'}</p>
       {order.delivery.quoteReason && <p>Delivery quote: {order.delivery.quoteReason}</p>}
       {order.delivery.agreedAt && <p>Delivery agreed: <time dateTime={new Date(order.delivery.agreedAt).toISOString()}>{new Date(order.delivery.agreedAt).toLocaleString()}</time></p>}</>}
     <p>Cancellation: {order.cancellationStatus} · Return: {order.returnStatus} · Refund: {order.refundStatus}</p>{order.cancellationReason && <p>Cancellation requested: {order.cancellationReason}</p>}{order.cancellationResolution && <p>Cancellation resolution: {order.cancellationResolution}</p>}

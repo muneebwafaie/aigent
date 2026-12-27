@@ -1,6 +1,6 @@
 # Order request decisions (#16)
 
-The owner dashboard and read-only private order link share the persisted request decision. Acceptance, fulfillment and payment are separate: an accepted website request can remain unfulfilled and unpaid. `source=website` and `submittedAt` continue to describe the saved request, regardless of the decision. Analytics can count saved website requests independently of acceptance or collected payment.
+The owner dashboard and private order link share the persisted request decision. Acceptance, fulfillment and payment are separate: an accepted website request can remain unfulfilled and unpaid. `source=website` and `submittedAt` continue to describe the saved request, regardless of the decision. Analytics can count saved website requests independently of acceptance or collected payment.
 
 ## Minimal lifecycle
 
@@ -8,7 +8,7 @@ A new request is `requested` and claims no stock. The active owner can accept it
 
 `accepted` and `rejected` are final decisions in this slice. Acceptance cannot overwrite rejection; rejection cannot cancel an accepted order. Repeating acceptance returns the existing accepted decision, including its original timestamp, without additional stock movements. Repeating rejection with the same normalized explanation returns the existing decision; changing the explanation is rejected. Payment, fulfillment, cancellation, refunds and explicit sellable-return restocking remain separate later operations (#17), never inferred from these decisions.
 
-Commercial details remain the immutable snapshots saved with the request: product and option names, publication revisions, quantities, unit prices, line totals, INR total, pickup arrangements and business contact. Acceptance does not reprice against later catalog edits. The owner may process existing saved requests after storefront commerce is withdrawn; current publication controls new submissions rather than erasing outstanding work.
+Merchandise details remain the immutable snapshots saved with the request: product and option names, publication revisions, quantities, unit prices and line totals. Pickup arrangements and business contact also remain saved snapshots. [Delivery quotes](order-delivery.md) can resolve a provisional delivery total before explicit shopper agreement; an agreed fee or recorded receipt cannot be repriced. Acceptance does not reprice against later catalog edits. The owner may process existing saved requests after storefront commerce is withdrawn; current publication controls new submissions rather than erasing outstanding work.
 
 #17 adds [fulfillment and external receipts](order-operations.md) as independent dimensions of this same order. Acceptance remains the original decision; fulfillment consumes both allocation and commitments atomically, and payment records no stock transition. Cancellation, returns and refunds remain #19 scope.
 
@@ -18,7 +18,7 @@ Commercial details remain the immutable snapshots saved with the request: produc
 
 The stock boundary in [online-stock.md](online-stock.md) remains authoritative: allocation is **TOTAL**, including committed units. Acceptance increases commitments and stock revisions while leaving allocation unchanged. Each accepted-sale movement records its order reference, actor, quantity and before/after balances, with a stable per-order/per-variant operation key. Owner corrections and damage adjustments cannot reduce allocation below accepted commitments. Draft edits, publication and reviewed imports cannot reset commitments. Future consumption must explicitly decrease allocation and commitments together.
 
-Owner APIs authorize independently of frontend routes or caller-supplied business context, including retries. Private links retain their existing record/business/token scope, revocation and reissue behavior and grant viewing only. Decision projections expose timestamps and shopper-visible rejection explanations, without actor IDs, token digests or private stock internals.
+Owner APIs authorize independently of frontend routes or caller-supplied business context, including retries. Private links retain their existing record/business/token scope, revocation and reissue behavior and allow only viewing, agreement to the current delivery quote (#18), and cancellation requests (#19). They grant no owner decision authority. Decision projections expose timestamps and shopper-visible rejection explanations, without actor IDs, token digests or private stock internals.
 
 ## Verification
 
