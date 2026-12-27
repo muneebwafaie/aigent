@@ -4,7 +4,7 @@ import type { Id } from '../_generated/dataModel';
 import { bookingPolicy } from './appointmentPolicy';
 import { appointmentNow } from './appointmentClock';
 import { blockedIntervals, overlapsBlock } from './appointmentBlocks';
-import { day, defaultSettings, effectiveService, localDate, minute, withinNotice, type AppointmentSettings, type ServiceDetails } from './appointmentRules';
+import { day, defaultSettings, hasProtectedCommitment, effectiveService, localDate, minute, withinNotice, type AppointmentSettings, type ServiceDetails } from './appointmentRules';
 import { resourceStarts, freeResource } from './appointmentResources';
 
 export async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
@@ -16,7 +16,7 @@ export async function commitments(ctx: QueryCtx, businessId: Id<'businesses'>, s
   const rows = await ctx.db.query('appointments').withIndex('by_business_start', q =>
     q.eq('businessId', businessId).gte('startsAt', start - day).lt('startsAt', end)).take(5001);
   if (rows[5000]) throw new ConvexError('Online availability needs owner assistance for this date. Please contact the business.');
-  return rows.filter(booking => booking.status === 'confirmed' && booking._id !== excludeAppointmentId && booking.protectedEndsAt > start);
+  return rows.filter(booking => hasProtectedCommitment(booking, start) && booking._id !== excludeAppointmentId);
 }
 type AvailabilityInput = { businessId: Id<'businesses'>; serviceId: Id<'appointmentServices'>; staffId?: Id<'appointmentStaff'>; timeZone: string; settings: AppointmentSettings; service: ServiceDetails; date: string; now: number; excludeAppointmentId?: Id<'appointments'> };
 export async function availableStarts(ctx: QueryCtx, input: AvailabilityInput) {

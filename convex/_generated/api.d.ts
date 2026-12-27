@@ -9,11 +9,13 @@
  */
 
 import type * as analytics from "../analytics.js";
+import type * as appointmentAttendance from "../appointmentAttendance.js";
 import type * as appointmentAvailability from "../appointmentAvailability.js";
 import type * as appointmentChanges from "../appointmentChanges.js";
 import type * as appointmentConflicts from "../appointmentConflicts.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointmentManual from "../appointmentManual.js";
+import type * as appointmentPayments from "../appointmentPayments.js";
 import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
 import type * as assortmentImports from "../assortmentImports.js";
@@ -65,11 +67,13 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
+  appointmentAttendance: typeof appointmentAttendance;
   appointmentAvailability: typeof appointmentAvailability;
   appointmentChanges: typeof appointmentChanges;
   appointmentConflicts: typeof appointmentConflicts;
   appointmentLinks: typeof appointmentLinks;
   appointmentManual: typeof appointmentManual;
+  appointmentPayments: typeof appointmentPayments;
   appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
   assortmentImports: typeof assortmentImports;

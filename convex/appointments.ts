@@ -7,7 +7,7 @@ import { capabilitySetup } from './lib/capabilitySetup';
 import { normalizeHostname } from './lib/hostname';
 import { appointmentNow } from './lib/appointmentClock';
 import { eligibleStaff } from './lib/appointmentStaff';
-import { bookingArgs, day, schedulingModel, effectiveService, minute, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
+import { bookingArgs, day, hasProtectedCommitment, schedulingModel, effectiveService, minute, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
 
 import { settingsFor, availableStarts, admitAppointment } from './lib/appointmentAdmission';
 
@@ -58,8 +58,8 @@ export const saveSettings = mutation({
     if (model !== (existing?.model ?? 'capacity')) {
       const now = appointmentNow();
       const future = await ctx.db.query('appointments').withIndex('by_business_start', q => q.eq('businessId', businessId).gte('startsAt', now - day)).take(5001);
-      if (future[5000] || future.some(booking => booking.status === 'confirmed' && booking.protectedEndsAt > now)) {
-        throw new ConvexError('Scheduling model cannot change while confirmed appointments or their buffers are still active. Finish or explicitly cancel those commitments first.');
+      if (future[5000] || future.some(booking => hasProtectedCommitment(booking, now))) {
+        throw new ConvexError('Scheduling model cannot change while appointments or their buffers are still active. Wait for protected time to finish, or explicitly cancel confirmed appointments first.');
       }
     }
     const values = { ...settings, changeCutoffMinutes: settings.changeCutoffMinutes ?? existing?.changeCutoffMinutes ?? 60, model, businessId };
@@ -154,7 +154,7 @@ export const ownerList = query({
     await requireOwner(ctx, businessId);
     const result = await ctx.db.query('appointments').withIndex('by_business_start', q => q.eq('businessId', businessId)).order('desc').paginate(paginationOpts);
     return { ...result, page: result.page.map(booking => ({ ...visitorDetails(booking), source: booking.source,
-      afterBufferMinutes: booking.afterBufferMinutes, protectedEndsAt: booking.protectedEndsAt, hasPrivateLink: !!booking.tokenHash })) };
+      attendanceRecordedAt: booking.attendanceRecordedAt, attendanceRecordedBy: booking.attendanceRecordedBy, afterBufferMinutes: booking.afterBufferMinutes, protectedEndsAt: booking.protectedEndsAt, hasPrivateLink: !!booking.tokenHash })) };
   },
 });
 export const privateView = query({
