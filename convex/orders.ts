@@ -8,6 +8,7 @@ import { balanceDetails, commitOrderStock, consumeOrderStock, onlineBalance, own
 import { externalPaymentMethod, requestArgs } from './lib/orderSchema';
 import { assertOrderNotCancelled } from './lib/orderLifecycle';
 import { tokenDigest } from './lib/appointmentRules';
+import { snapshotDelivery, deliveryResolved, assertDeliveryResolved } from './lib/orderDelivery';
 
 async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
   return ctx.db.query('orderSettings').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
@@ -45,11 +46,13 @@ function orderView(order: Doc<'orders'>, receipt: Doc<'orderReceipts'> | null, r
     refundStatus: refund ? 'recorded' : order.refundApproval ? 'approved' : 'none', refundedPaise: refund?.amountPaise ?? 0, netCollectedPaise: (receipt?.amountPaise ?? 0) - (refund?.amountPaise ?? 0),
     refund: refund ? { amountPaise: refund.amountPaise, currency: refund.currency, method: refund.method, recordedAt: refund.recordedAt } : null,
     collectedPaise: receipt?.amountPaise ?? 0,
-    outstandingPaise: order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed' ? order.totalPaise - (receipt?.amountPaise ?? 0) : 0,
+    outstandingPaise: order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed' && deliveryResolved(order) ? order.totalPaise - (receipt?.amountPaise ?? 0) : 0,
     receipt: receipt ? { amountPaise: receipt.amountPaise, currency: receipt.currency, method: receipt.method, recordedAt: receipt.recordedAt } : null,
     acceptedAt: order.acceptedAt, rejectedAt: order.rejectedAt, rejectionReason: order.rejectionReason, fulfilledAt: order.fulfilledAt,
     businessName: order.businessName, businessContact: order.businessContact, whatsappPhone: order.whatsappPhone,
     currency: order.currency, items: order.items, subtotalPaise: order.subtotalPaise, pickupFeePaise: order.pickupFeePaise, totalPaise: order.totalPaise,
+    delivery: order.delivery ? { address: order.delivery.address, pinCode: order.delivery.pinCode, status: order.delivery.status, feePaise: order.delivery.feePaise,
+      quoteId: order.delivery.quoteId, quoteReason: order.delivery.quoteReason, quotedAt: order.delivery.quotedAt, agreedAt: order.delivery.agreedAt } : null,
     shopperName: order.shopperName, phone: order.phone, pickup: order.pickup, submittedAt: order.submittedAt };
 }
 export const getSettings = query({
@@ -66,23 +69,23 @@ export const saveSettings = mutation({
     if (!/^\+[1-9]\d{7,14}$/.test(whatsappPhone) || !pickupInstructions || pickupInstructions.length > 1000) throw new ConvexError('Enter an international WhatsApp number beginning with + and pickup instructions up to 1,000 characters.');
     const existing = await settingsFor(ctx, businessId);
     const values = { businessId, whatsappPhone, pickupInstructions };
-    if (existing) await ctx.db.replace('orderSettings', existing._id, values); else await ctx.db.insert('orderSettings', values);
+    if (existing) await ctx.db.patch('orderSettings', existing._id, values); else await ctx.db.insert('orderSettings', values);
   },
 });
 export const storefrontSettings = query({
   args: { businessId: v.id('businesses'), hostname: v.string() },
   handler: async (ctx, { businessId, hostname }) => { const shop = await publishedShop(ctx, businessId, hostname);
-    return shop ? { pickupInstructions: shop.settings.pickupInstructions } : null; },
+    return shop ? { pickupInstructions: shop.settings.pickupInstructions, delivery: shop.settings.delivery?.enabled ? shop.settings.delivery : null } : null; },
 });
 // A single serializable transaction saves the complete request. It never writes stock.
 export const saveRequest = internalMutation({
   args: { ...requestArgs, tokenHash: v.string() },
-  handler: async (ctx, { businessId, hostname, items: inputItems, shopperName: nameInput, phone: phoneInput, pickupArrangement: arrangementInput, tokenHash }) => {
+  handler: async (ctx, { businessId, hostname, items: inputItems, shopperName: nameInput, phone: phoneInput, pickupArrangement: arrangementInput, delivery: deliveryInput, tokenHash }) => {
     const shopperName = nameInput.trim(), phone = phoneInput.trim().replace(/[\s()-]/g, ''), pickupArrangement = arrangementInput.trim();
-    if (!shopperName || shopperName.length > 120 || !/^\+?\d{7,15}$/.test(phone) || !pickupArrangement || pickupArrangement.length > 1000) throw new ConvexError('Enter your name, a phone number with 7–15 digits and a pickup arrangement up to 1,000 characters.');
+    if (!shopperName || shopperName.length > 120 || !/^\+?\d{7,15}$/.test(phone) || (!deliveryInput && !pickupArrangement) || pickupArrangement.length > 1000) throw new ConvexError('Enter your name, a phone number with 7–15 digits and a pickup arrangement up to 1,000 characters.');
     if (!inputItems.length || inputItems.length > 50 || new Set(inputItems.map(i => i.variantId)).size !== inputItems.length || inputItems.some(i => !Number.isSafeInteger(i.quantity) || i.quantity < 1 || i.quantity > 999 || !Number.isSafeInteger(i.expectedUnitPricePaise) || i.expectedUnitPricePaise < 1)) throw new ConvexError('Use 1–50 distinct variants with whole quantities from 1–999 and current prices.');
     const itemsInput = inputItems.map(i => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, expectedUnitPricePaise: i.expectedUnitPricePaise })).sort((a, b) => a.variantId.localeCompare(b.variantId));
-    const signature = JSON.stringify({ hostname, items: itemsInput, shopperName, phone, pickupArrangement });
+    const signature = JSON.stringify({ hostname, items: itemsInput, shopperName, phone, pickupArrangement, ...(deliveryInput ? { delivery: { ...deliveryInput, address: deliveryInput.address.trim(), pinCode: deliveryInput.pinCode.trim() } } : {}) });
     const previous = await ctx.db.query('orders').withIndex('by_business_submission', q => q.eq('businessId', businessId).eq('submissionHash', tokenHash)).unique();
     if (previous) {
       if (previous.submissionSignature !== signature) throw new ConvexError('This submission was already saved with different details. Open its private link or start a new request.');
@@ -92,6 +95,7 @@ export const saveRequest = internalMutation({
     }
     const shop = await publishedShop(ctx, businessId, hostname);
     if (!shop) throw new ConvexError('Pickup requests are not available through this website.');
+    const delivery = snapshotDelivery(shop.settings.delivery, deliveryInput);
     const items: Doc<'orders'>['items'] = [];
     for (const input of itemsInput) {
       const { product } = await ownedStockVariant(ctx, { businessId, productId: input.productId, variantId: input.variantId });
@@ -105,9 +109,11 @@ export const saveRequest = internalMutation({
     }
     const subtotalPaise = items.reduce((sum, item) => sum + item.lineTotalPaise, 0);
     if (!Number.isSafeInteger(subtotalPaise)) throw new ConvexError('The request total is too large.');
+    const totalPaise = subtotalPaise + (delivery?.feePaise ?? 0);
+    if (!Number.isSafeInteger(totalPaise)) throw new ConvexError('The request total is too large.');
     const orderId = await ctx.db.insert('orders', { businessId, source: 'website', acceptanceStatus: 'requested', fulfillmentStatus: 'unfulfilled', paymentStatus: 'unpaid',
       businessName: shop.site.title, businessContact: shop.site.contact, whatsappPhone: shop.settings.whatsappPhone, currency: 'INR', items,
-      subtotalPaise, pickupFeePaise: 0, totalPaise: subtotalPaise, shopperName, phone,
+      subtotalPaise, pickupFeePaise: 0, totalPaise, shopperName, phone, ...(delivery ? { delivery } : {}),
       pickup: { method: 'pickup', instructions: shop.settings.pickupInstructions, arrangement: pickupArrangement }, submittedAt: Date.now(), submissionHash: tokenHash, submissionSignature: signature, tokenHash });
     return { orderId };
   },
@@ -187,6 +193,7 @@ export const fulfill = mutation({
     const order = await ownedOrder(ctx, businessId, orderId);
     assertOrderNotCancelled(order);
     if (order.acceptanceStatus !== 'accepted') throw new ConvexError('Accept this request before fulfilling it.');
+    assertDeliveryResolved(order);
     // Actual references and owner authorization still apply to completed retries.
     for (const item of order.items) await ownedStockVariant(ctx, { businessId, productId: item.productId, variantId: item.variantId });
     if (order.fulfillmentStatus === 'fulfilled') return { orderId, fulfillmentStatus: 'fulfilled' as const, fulfilledAt: order.fulfilledAt };
@@ -214,6 +221,7 @@ export const recordReceipt = mutation({
       return { receiptId: previous._id, recordedAt: previous.recordedAt };
     }
     if (order.acceptanceStatus !== 'accepted') throw new ConvexError('Accept this request before recording an external payment.');
+    assertDeliveryResolved(order);
     if (order.paymentStatus === 'paid' || await receiptFor(ctx, order)) throw new ConvexError('The full payment has already been recorded. Review the existing receipt.');
     if (!Number.isSafeInteger(order.totalPaise) || amountPaise !== order.totalPaise) throw new ConvexError('Record exactly the full outstanding order total in INR paise. Review the current amount; partial payments are not supported.');
     const actor = await requireIdentity(ctx);

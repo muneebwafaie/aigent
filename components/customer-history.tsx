@@ -20,6 +20,7 @@ export function CustomerHistory({ businessId, customerId }: { businessId: Id<'bu
     <section className="card" aria-label="Recorded spending"><h3>Recorded spending</h3>{spending ? <>
       <p>{spending.complete ? 'Totals for all associated records.' : 'Totals for the newest 100 associated records only. Older history is available below; these are not lifetime totals.'}</p>
       <p>Collected: {money(spending.collectedPaise)}</p><p>Refunded: {money(spending.refundedPaise)}</p><p>Net spending: {money(spending.netPaise)}</p><p>Uncollected order/service value: {money(spending.uncollectedPaise)}</p>
+      {spending.unresolvedDeliveryCount > 0 && <p>Orders with provisional delivery totals: {spending.unresolvedDeliveryCount}. These amounts are excluded from uncollected value until the delivery fee is agreed.</p>}
     </> : <p>Loading recorded spending…</p>}</section>
     {history.status === 'LoadingFirstPage' ? <p>Loading history…</p> : !history.results.length && <p>No associated records yet.</p>}
     <p>Newest original record first. Associating an old record does not change when it was created.</p>
@@ -30,7 +31,7 @@ export function CustomerHistory({ businessId, customerId }: { businessId: Id<'bu
 }
 function RecordDetails({ record }: { record: Omit<Record, 'version'> }) {
   return <><h4>{record.kind}: {record.title}</h4><p>{record.person}{record.phone && <> · {record.phone}</>}</p><p>Record ID: {record.recordId}</p><p>Created: <time dateTime={new Date(record.createdAt).toISOString()}>{new Date(record.createdAt).toLocaleString('en-IN')}</time></p>
-    <p>Source: {record.source}</p><p>{record.status}</p><p>{record.detail}</p><p>Saved order/service value: {money(record.valuePaise)}</p><p>Uncollected value: {money(record.uncollectedPaise)}</p>
+    <p>Source: {record.source}</p><p>{record.status}</p><p>{record.detail}</p><p>{record.deliveryPending ? 'Provisional order amount; delivery unresolved' : 'Saved order/service value'}: {money(record.valuePaise)}</p><p>Uncollected value: {money(record.uncollectedPaise)}</p>
     <p>Collected: {money(record.collectedPaise)} · Refunded: {money(record.refundedPaise)} · Net spending: {money(record.netPaise)}</p>
     {record.receipt && <p>Receipt · {record.receipt.method} · {money(record.receipt.amountPaise)} · {new Date(record.receipt.recordedAt).toLocaleString('en-IN')}</p>}
     {record.refund && <p>Refund · {record.refund.method} · {money(record.refund.amountPaise)} · {new Date(record.refund.recordedAt).toLocaleString('en-IN')}</p>}

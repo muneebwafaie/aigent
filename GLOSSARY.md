@@ -81,6 +81,9 @@ A starting website design that differs in layout and styling while sharing under
 **Standard delivery fee**:
 A delivery charge set by the retailer for its delivery coverage. Delivery outside that coverage requires approval and agreement on any revised fee before payment.
 
+**Delivery quote**:
+The retailer's explicit approval of an exceptional delivery address with a proposed delivery fee and full INR total. A quote does not accept the order or commit stock. Its fee becomes final only when the shopper agrees to that exact proposal through the private order link; WhatsApp navigation is not agreement.
+
 **Order**:
 The shared record of merchandise requested or purchased, shopper details, delivery arrangements, and total. WhatsApp communication and gateway payment relate to this record; order status and payment status are separate.
 

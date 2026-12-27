@@ -7,6 +7,7 @@ import type { Id } from '@/convex/_generated/dataModel';
 import type { FunctionArgs } from 'convex/server';
 import { OwnerOrderCancellation, OwnerOrderReturn, OwnerOrderRefund } from './order-adjustments';
 import { OrderDetails, orderLink, money, paymentMethods } from './order-details';
+import { DeliverySettings, OwnerDeliveryQuote } from './order-delivery';
 
 function failure(error: unknown) { return error instanceof ConvexError && typeof error.data === 'string' ? error.data : 'Unable to save. Check your connection and owner access, then try again.'; }
 export function OrderOwnerPanel({ businessId, recordsOnly = false }: { businessId: Id<'businesses'>; recordsOnly?: boolean }) {
@@ -21,7 +22,7 @@ export function OrderOwnerPanel({ businessId, recordsOnly = false }: { businessI
   return <div id="order-management">{!recordsOnly && <section className="card" aria-label="Pickup request settings"><h2>Pickup request settings</h2><p>Set the retailer's WhatsApp destination explicitly, including country code. Visitors save requests first and choose whether to open WhatsApp. Changes apply to new requests.</p>
     {settings ? <form key={JSON.stringify([settings.whatsappPhone, settings.pickupInstructions])} onSubmit={save}><label>Retailer WhatsApp number<input name="phone" type="tel" placeholder="+919876543210" autoComplete="tel" defaultValue={settings.whatsappPhone} required maxLength={30} /></label>
       <label>Pickup instructions<textarea name="instructions" defaultValue={settings.pickupInstructions} required maxLength={1000} /></label><div className="actions"><button disabled={busy}>Save pickup settings</button></div></form> : <p>Loading pickup settings…</p>}
-    <p role="status">{message}</p></section>}<OwnerOrders businessId={businessId} /></div>;
+    <p role="status">{message}</p></section>}{!recordsOnly && <DeliverySettings businessId={businessId} />}<OwnerOrders businessId={businessId} /></div>;
 }
 function OwnerOrders({ businessId }: { businessId: Id<'businesses'> }) {
   const orders = usePaginatedQuery(api.orders.ownerList, { businessId }, { initialNumItems: 20 });
@@ -57,12 +58,13 @@ function OwnerOrder({ businessId, order }: { businessId: Id<'businesses'>; order
     catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
   }
   return <article className="card" aria-label={`Order for ${order.shopperName}`}><OrderDetails order={order} />
+    {order.delivery && <OwnerDeliveryQuote businessId={businessId} order={order} />}
     {order.acceptanceStatus === 'requested' && order.cancellationStatus !== 'confirmed' && <><div className="actions"><button disabled={busy} onClick={() => void decide(true)}>Accept request</button></div>
       <form onSubmit={event => { event.preventDefault(); void decide(false); }}><label>Reason shown to shopper<textarea value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} disabled={busy} /></label>
         <button className="secondary" disabled={busy}>Reject request</button></form></>}
-    {order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed' && order.fulfillmentStatus === 'unfulfilled' && <><p>Confirm only after handing over every item. This consumes the committed online units; it does not record payment.</p><div className="actions"><button disabled={busy} onClick={() => void complete()}>Mark fulfilled</button></div></>}
+    {order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed' && (!order.delivery || ['standard', 'agreed'].includes(order.delivery.status)) && order.fulfillmentStatus === 'unfulfilled' && <><p>Confirm only after handing over every item. This consumes the committed online units; it does not record payment.</p><div className="actions"><button disabled={busy} onClick={() => void complete()}>Mark fulfilled</button></div></>}
     <OwnerOrderCancellation businessId={businessId} order={order} /><OwnerOrderReturn businessId={businessId} order={order} /><OwnerOrderRefund businessId={businessId} order={order} />
-    {order.acceptanceStatus === 'accepted' && (order.cancellationStatus !== 'confirmed' || !!order.receiptAudit) && <OrderReceipt businessId={businessId} order={order} />}
+    {order.acceptanceStatus === 'accepted' && (order.cancellationStatus !== 'confirmed' || !!order.receiptAudit) && (!order.delivery || ['standard', 'agreed'].includes(order.delivery.status)) && <OrderReceipt businessId={businessId} order={order} />}
     <p>{order.hasPrivateLink ? 'Private management link active.' : 'Private management link revoked.'}</p>
     <div className="actions"><button className="secondary" disabled={busy || !order.hasPrivateLink} onClick={() => void manage(false)}>Revoke private link</button><button disabled={busy} onClick={() => void manage(true)}>Reissue private link</button></div>
     {link && <p><a href={link}>Replacement private order link</a></p>}<p role="status" aria-label="Order action result">{message}</p></article>;
