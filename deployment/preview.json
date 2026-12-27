@@ -8,14 +8,14 @@
     "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
     "projectName": "aigent-next-preview",
     "environment": "preview",
-    "ownerOrigin": "https://aigent-next-preview-ohu7k20k7-muneeb-wafaies-projects.vercel.app",
-    "deploymentId": "dpl_J2UcoSF8CBynG9LhXPtXEfDYnhW6",
+    "ownerOrigin": "https://aigent-next-preview-m7vzouqzr-muneeb-wafaies-projects.vercel.app",
+    "deploymentId": "dpl_AWAqjhKg8tLjkpqyzUwxv2ia2jSM",
     "failedBootstrapDeployment": "dpl_GMPSLWx2KwCSGKMe7WuYk3fheSnk",
     "deploymentProtection": "disabled-on-new-preview-project-only",
     "previousPreview": {
-      "ownerOrigin": "https://aigent-next-preview-mxgiovr91-muneeb-wafaies-projects.vercel.app",
-      "deploymentId": "dpl_6c5NFMyXPAq8fBMci95BasxAjSuK",
-      "sourceCommit": "a93bb782e465a186d6848f829fc738521ff31e5a"
+      "ownerOrigin": "https://aigent-next-preview-ohu7k20k7-muneeb-wafaies-projects.vercel.app",
+      "deploymentId": "dpl_J2UcoSF8CBynG9LhXPtXEfDYnhW6",
+      "sourceCommit": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a"
     }
   },
   "convex": {
@@ -35,21 +35,23 @@
     "issuer": "https://regular-guppy-8581.clerk.accounts.dev",
     "jwtAudience": "convex"
   },
-  "tenantHttpsPublication": "unverified-no-controlled-wildcard-domain",
+  "tenantHttpsPublication": "verified-two-exact-free-test-aliases-wildcard-unverified",
   "testAliases": {
-    "status": "planned-awaiting-reviewed-deploy-and-assignment",
+    "status": "verified-real-https",
     "assignments": [
       {
         "label": "A",
         "hostname": "aigent-test6-a-6686c4.vercel.app",
         "businessId": "j57expz5r3ngkhxbmvzzxq8ej58mwwem",
-        "previousHostname": "test-6-a.preview-storefront.invalid"
+        "previousHostname": "test-6-a.preview-storefront.invalid",
+        "providerAliasId": "680dd298c78ebde9e565d0ae525af9668bb6e63b60177f10fe197357b749e1156d4a4a34661671f21cf080ab6eb3d97be2e743cf3acf7deb007f161f8ef2bf7b"
       },
       {
         "label": "B",
         "hostname": "aigent-test6-b-6686c4.vercel.app",
         "businessId": "j576fwyhcwms7afa3e0hcbz2518mwjm5",
-        "previousHostname": "test-6-b.preview-storefront.invalid"
+        "previousHostname": "test-6-b.preview-storefront.invalid",
+        "providerAliasId": "5e3eb9b6626380264d47dbf69a3a5abe31be8af2671c983e6d2ef36c0ef80bdad046090dd65cded5b677d9e6eaba95dea12d61513ad66bb3baa70447e7f76249"
       }
     ],
     "providerPreflight": {
@@ -77,7 +79,27 @@
         "note": "Absent aliases are not reserved; global availability is confirmed only by assignment."
       }
     },
-    "verification": "not-run-no-provider-or-hostname-mutation-in-implementation-stage",
+    "verification": {
+      "checkedAt": "2026-12-27T15:21:33.851Z",
+      "provider": "both-alias-IDs-read-back-on-same-ready-preview",
+      "anonymousApis": "correct-ID-and-published-snapshot-crossed-context-denied",
+      "browser": "real-T3-incognito-secure-HTTPS-200-A-B-A-B-distinct",
+      "cacheControl": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "publicOwnerPaths": "sign-in-sign-up-dashboard-and-business-dashboard-404-both-hosts",
+      "auth": "no-Clerk-loaded-on-public-hosts-owner-origin-remains-exact",
+      "privateDraft": "withheld-from-public-HTML-and-query",
+      "reactivePublication": "A-updated-without-document-reload-B-unchanged",
+      "restoration": "original-published-content-and-drafts-restored",
+      "oldHostnameRoutes": "withdrawn",
+      "cleanup": "temporary-smoke-businesses-and-users-zero-owned-browser-tabs-closed",
+      "limitations": [
+        "same-human-owner-A-B-is-not-independent-human-isolation",
+        "fixed-aliases-only-no-wildcard-claim",
+        "Google-and-real-inbox-delivery-unverified",
+        "no-production-activation"
+      ],
+      "snapshot": "unavailable-background-window-not-producing-frames-DOM-checks-passed"
+    },
     "implementationChecks": {
       "checkedAt": "2026-12-27T15:13:03.618Z",
       "baseCommit": "c8486dd4b9dd5f413f18f028f1ba7cf386297e13",
@@ -89,12 +111,25 @@
       "fixtureAndProcessCleanup": "passed",
       "hostedCodeOrAliasWrites": "none",
       "hostedHttps": "pending-parent-review-and-stage-two"
-    }
+    },
+    "previousMappings": [
+      {
+        "hostname": "aigent-test6-a-6686c4.vercel.app",
+        "previous": null
+      },
+      {
+        "hostname": "aigent-test6-b-6686c4.vercel.app",
+        "previous": null
+      }
+    ],
+    "rollbackForDeploymentId": "dpl_AWAqjhKg8tLjkpqyzUwxv2ia2jSM",
+    "assignedDeploymentId": "dpl_AWAqjhKg8tLjkpqyzUwxv2ia2jSM",
+    "assignedAt": "2026-12-27T15:18:03.644Z"
   },
   "productionActivation": "not-authorized",
   "legacyChanges": "none",
-  "sourceCommit": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a",
-  "deployedAt": "2026-12-27T05:29:59.552Z",
+  "sourceCommit": "beb2f9d5c70af43957d2c1e9582799a481721c42",
+  "deployedAt": "2026-12-27T15:16:45.283Z",
   "sourceHasUncommittedChanges": false,
   "localRegression": {
     "mode": "optimized-next-build-and-start",
@@ -105,60 +140,13 @@
     "fixtureCleanup": "passed",
     "checkedAt": "2026-12-26T20:59:43.518789+00:00"
   },
-  "recovery": {
-    "checkedAt": "2026-12-27T05:38:16.259Z",
-    "codeCommit": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a",
-    "schemaSha256": "085351f684ec9064b4e8941c70762ebdab4facb53999487a20b70512fb5dea36",
-    "sourceDeployment": "strong-orca-807",
-    "includeFileStorage": true,
-    "cloudWrites": "none-by-recovery-drill",
-    "targets": [
-      {
-        "label": "hosted-snapshot-restore",
-        "url": "http://127.0.0.1:3210",
-        "deployment": "anonymous:anonymous-agent",
-        "initiallyEmpty": true
-      },
-      {
-        "label": "media-and-reference-restore",
-        "url": "http://127.0.0.1:3210",
-        "deployment": "anonymous:anonymous-agent",
-        "initiallyEmpty": true
-      }
-    ],
-    "hostedSnapshot": "stable-business-membership-hostname-live-and-private-draft-passed",
-    "result": "passed",
-    "syntheticRecovery": "stable-IDs-membership-customer-inquiry-link-live-private-media-and-file-bytes-passed",
-    "cleanup": "owned-local-processes-and-fixtures-removed",
-    "privateBackupRetention": "retain-through-hosted-review-then-operator-removal",
-    "freshDirectoryPerTarget": true,
-    "sequentialLoopbackPortReuse": true
-  },
-  "smokeCheckedAt": "2026-12-27T05:41:23.024Z",
-  "smoke": {
-    "ownerLogin": "development-email-code-passed",
-    "authorizedWorkspace": "passed",
-    "persistedEdits": "passed",
-    "concurrentBusinessIsolation": "passed",
-    "publicationProjection": "passed",
-    "privateDrafts": "passed",
-    "logout": "passed",
-    "fixtureCleanup": "passed",
-    "tenantHttpsStorefront": "unverified",
-    "hostedGoogleAndInboxDelivery": "unverified",
-    "newOwnerCapabilities": "persisted-preview-approval-and-publication-gate-passed",
-    "template": "studio-passed",
-    "revokedAccess": "hosted-ui-and-direct-backend-passed",
-    "sdkDiagnosticProtection": "sentinel-stdout-stderr-check-and-hosted-teardown-passed"
-  },
   "preRefreshBackup": {
-    "createdAt": "2026-12-27T05:29:03.156Z",
+    "createdAt": "2026-12-27T15:16:06.795Z",
     "sourceDeployment": "strong-orca-807",
-    "compatibleSource": "a93bb782e465a186d6848f829fc738521ff31e5a",
-    "compatibleSchemaSha256": "6e6493a01710f88a9786d3338a2d41274592127f7151fc59b1a24b1d81b3cd79",
+    "compatibleSource": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a",
+    "compatibleSchemaSha256": "085351f684ec9064b4e8941c70762ebdab4facb53999487a20b70512fb5dea36",
     "includeFileStorage": true,
-    "retention": "private-outside-git-through-hosted-review",
-    "businessesAtBackup": 0
+    "retention": "private-outside-git-through-hosted-review"
   },
   "deploymentVerification": {
     "readyState": "READY",
@@ -168,6 +156,26 @@
     "frontendEnvironment": "preview-only",
     "backendAuthority": "exact-assigned-owner-hostname",
     "bootstrap": "failed-record-preserved",
-    "buildGuards": "matching-config-passed-seven-unsafe-configs-rejected"
+    "buildGuards": "16-focused-preview-checks-passed-after-integration-merge",
+    "checkedAt": "2026-12-27T15:21:33.851Z",
+    "ownerOrigin": "https://aigent-next-preview-m7vzouqzr-muneeb-wafaies-projects.vercel.app",
+    "sourceCommit": "beb2f9d5c70af43957d2c1e9582799a481721c42",
+    "fixedAliases": "same-deployment-verified"
+  },
+  "smokeCheckedAt": "2026-12-27T15:20:24.436Z",
+  "smoke": {
+    "ownerLogin": "development-email-code-passed",
+    "authorizedWorkspace": "passed",
+    "persistedEdits": "passed",
+    "concurrentBusinessIsolation": "passed",
+    "publicationProjection": "passed",
+    "privateDrafts": "passed",
+    "logout": "passed",
+    "fixtureCleanup": "passed",
+    "tenantHttpsStorefront": "two-retained-fixed-aliases-passed-separate-real-browser-check",
+    "hostedGoogleAndInboxDelivery": "unverified",
+    "newOwnerCapabilities": "persisted-preview-approval-and-publication-gate-passed",
+    "template": "studio-passed",
+    "revokedAccess": "hosted-ui-and-direct-backend-passed"
   }
 }
