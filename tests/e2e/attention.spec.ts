@@ -33,6 +33,8 @@ test('phone owner reviews an exact older inquiry and attention clears while filt
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/dashboard/${owner.businessId}`);
   await page.getByRole('link', { name: 'Attention and activity', exact: true }).click();
+  await expect(page).toHaveURL(`/dashboard/${owner.businessId}/activity`);
+  await expect(page.getByRole('heading', { name: 'Attention and activity', exact: true })).toBeVisible();
   const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
   await attention.getByRole('button', { name: 'Show more attention items', exact: true }).click();
   const item = attention.getByRole('article', { name: `Attention inquiry-${first.submissionId}`, exact: true });
