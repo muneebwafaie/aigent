@@ -15,11 +15,11 @@ export const orderDeliveryQuotes = defineTable({
   businessId: v.id('businesses'), orderId: v.id('orders'), expectedQuoteId: v.union(v.id('orderDeliveryQuotes'), v.null()),
   feePaise: v.number(), subtotalPaise: v.number(), totalPaise: v.number(), currency: v.literal('INR'), reason: v.string(),
   quotedBy: v.id('identities'), quotedAt: v.number(), operationId: v.string(),
-}).index('by_business', ['businessId']).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']);
+}).index('activity_quotedAt', ['businessId', 'quotedAt']).index('by_business', ['businessId']).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']);
 export const orderDeliveryAgreements = defineTable({
   businessId: v.id('businesses'), orderId: v.id('orders'), quoteId: v.id('orderDeliveryQuotes'),
   agreedAt: v.number(), via: v.literal('private_link'),
-}).index('by_quote', ['quoteId']).index('by_business', ['businessId']);
+}).index('activity_agreedAt', ['businessId', 'agreedAt']).index('by_quote', ['quoteId']).index('by_business', ['businessId']);
 export const defaultDelivery = { enabled: false, pinCodes: [] as string[], feePaise: 0 };
 export function deliveryResolved(order: { delivery?: Infer<typeof deliverySnapshot> }) { return !order.delivery || order.delivery.status === 'standard' || order.delivery.status === 'agreed'; }
 export function assertDeliveryResolved(order: { delivery?: Infer<typeof deliverySnapshot> }) {

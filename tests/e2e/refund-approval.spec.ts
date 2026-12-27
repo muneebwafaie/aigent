@@ -1,0 +1,88 @@
+import { test, expect } from '@playwright/test';
+import { ConvexHttpClient } from 'convex/browser';
+import { api } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
+import { signIn, directClient, provisionCapabilityBusiness, ownerAccess } from './support';
+
+// Actual external transfers can be smaller than an existing authorization. A
+// full approval must not force an owner to invent a completed full cash return.
+test('one immutable full refund approval permits several actual partial transfers up to its concurrent remaining ceiling', async ({ page, browser, request }) => {
+  test.setTimeout(150_000);
+  const owner = await provisionCapabilityBusiness(await signIn(page, 'a'));
+  const businessId = owner.businessId as Id<'businesses'>, client = await directClient(page), hostname = 'refund-authorization.localhost';
+  let otherContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
+  try {
+    await client.mutation(api.capabilities.save, { businessId, capabilities: { commerce: true, appointments: false, forms: false } });
+    const preview = await client.mutation(api.capabilities.preview, { businessId });
+    await client.mutation(api.capabilities.approve, { businessId, revision: preview.revision });
+    await client.mutation(api.sites.saveHostname, { businessId, hostname });
+    await client.mutation(api.sites.saveDraft, { businessId, title: 'Refund authorization shop', description: '', contact: '' });
+    await client.mutation(api.sites.publish, { businessId });
+    const site = await client.query(api.sites.getDraft, { businessId });
+    const token = await page.evaluate(() => window.Clerk.session?.getToken({ template: 'convex' }));
+    const upload = await request.post(`${site.mediaBase}/media/upload?businessId=${businessId}`, { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' }, data: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') });
+    expect(upload.status()).toBe(201);
+    const product = await client.mutation(api.products.save, { businessId, name: 'Saved blue shirt', description: 'Permanent price', pricePaise: 100000, photoIds: [(await upload.json()).mediaId], variants: [{ size: 'M', color: 'Blue' }] });
+    await client.mutation(api.products.review, { businessId, productId: product.productId });
+    await client.mutation(api.products.publish, { businessId, productId: product.productId, revision: product.revision });
+    const stock = { businessId, productId: product.productId, variantId: product.variants[0].id };
+    await client.mutation(api.stock.adjust, { ...stock, reason: 'opening', quantity: 5, note: '', expectedRevision: 0, operationId: crypto.randomUUID() });
+    await client.mutation(api.orders.saveSettings, { businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Counter' });
+    const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!), secret = await anonymous.action(api.orderLinks.prepare, {});
+    const saved = await anonymous.action(api.orderLinks.submit, { businessId, hostname, token: secret, items: [{ productId: product.productId, variantId: product.variants[0].id, quantity: 2, expectedUnitPricePaise: 100000 }], shopperName: 'Several actual transfers', phone: '9876543210', pickupArrangement: 'Counter' });
+    const scope = { businessId, orderId: saved.orderId };
+    await client.mutation(api.orders.accept, scope);
+    const receipt = await client.mutation(api.orders.recordReceipt, { ...scope, amountPaise: 200000, method: 'cash', reference: 'Full actual receipt', note: '', operationId: crypto.randomUUID() });
+    await client.mutation(api.orders.fulfill, scope);
+    const original = await client.query(api.orders.ownerGet, scope);
+    await client.mutation(api.orderAdjustments.approveReturn, { ...scope, reason: 'Both shirts received', operationId: crypto.randomUUID() });
+    const approval = { ...scope, receiptId: receipt.receiptId, amountPaise: 200000, reason: 'Authorize up to the full receipt', operationId: crypto.randomUUID() };
+    const { orderGeneration } = await import('./order-upgrade');
+    await orderGeneration(client, 'legacy');
+    let approved: { approvedAt: number };
+    try { approved = await client.mutation(api.orderAdjustments.approveRefund, approval); } finally { await orderGeneration(client, 'current'); }
+    const first = { ...scope, approvalOperationId: approval.operationId, amountPaise: 70000, method: 'upi' as const, reference: 'Actual first transfer', note: 'PRIVATE first transfer', operationId: crypto.randomUUID() };
+    const firstResult = await client.mutation(api.orderAdjustments.recordRefund, first);
+    expect(await client.query(api.orders.ownerGet, scope)).toMatchObject({ collectedPaise: 200000, refundedPaise: 70000, netCollectedPaise: 130000, pendingRefundPaise: 130000, refundApprovalAudit: { amountPaise: 200000, remainingPaise: 130000, approvedAt: approved!.approvedAt } });
+    expect((await client.query(api.businessActivity.snapshot, { businessId, currentMinute: Date.now() })).attention.find(item => item.id === `order-${saved.orderId}`)?.reasons).toContain('Record approved external refund');
+    await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/dashboard/${businessId}/orders/${saved.orderId}`);
+    const form = page.getByRole('region', { name: 'External order refund', exact: true });
+    await form.getByLabel('Approved refund amount to record (INR)', { exact: true }).fill('');
+    await expect(form.getByLabel('Approved refund amount to record (INR)', { exact: true })).toHaveValue('');
+    await form.getByLabel('Approved refund amount to record (INR)', { exact: true }).fill('300.00');
+    await form.getByLabel('External refund method', { exact: true }).selectOption('upi');
+    await form.getByLabel('Refund reference', { exact: true }).fill('Actual second transfer');
+    await form.getByRole('button', { name: 'Record external refund', exact: true }).click();
+    await expect(form.getByRole('status')).toContainText('External refund recorded');
+    expect(await client.query(api.orders.ownerGet, scope)).toMatchObject({ refundedPaise: 100000, pendingRefundPaise: 100000 });
+    otherContext = await browser.newContext();
+    const otherPage = await otherContext.newPage(); await signIn(otherPage, 'a'); const other = await directClient(otherPage);
+    const last = { ...first, amountPaise: 100000, method: 'cash' as const, reference: 'Actual final transfer', operationId: crypto.randomUUID() };
+    const results = await Promise.allSettled([client.mutation(api.orderAdjustments.recordRefund, last), other.mutation(api.orderAdjustments.recordRefund, { ...last, operationId: crypto.randomUUID() })]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    await expect(other.mutation(api.orderAdjustments.recordRefund, { ...last, amountPaise: 1, operationId: crypto.randomUUID() })).rejects.toThrow(/already been recorded|remaining approved|remaining refundable/);
+    expect(await client.mutation(api.orderAdjustments.recordRefund, first)).toEqual(firstResult);
+    await expect(other.mutation(api.orderAdjustments.recordRefund, { ...first, amountPaise: 70001 })).rejects.toThrow(/different refund/);
+    expect(await client.mutation(api.orderAdjustments.approveRefund, approval)).toEqual(approved!);
+    const after = await client.query(api.orders.ownerGet, scope);
+    expect(after).toMatchObject({ items: original.items, receipt: original.receipt, receiptAudit: original.receiptAudit, paymentStatus: 'paid', fulfillmentStatus: 'fulfilled', collectedPaise: 200000, refundedPaise: 200000, netCollectedPaise: 0, pendingRefundPaise: 0 });
+    const approvals = await client.query(api.orderAdjustments.refundApprovalHistory, { ...scope, paginationOpts: { numItems: 20, cursor: null } });
+    expect(approvals.page).toMatchObject([{ amountPaise: 200000, approvedAt: approved!.approvedAt, recordedPaise: 200000, remainingPaise: 0, recorded: true }]);
+    const refunds = await client.query(api.orderAdjustments.orderRefundHistory, { ...scope, paginationOpts: { numItems: 20, cursor: null } });
+    expect(refunds.page.map(row => row.amountPaise).sort((a, b) => a - b)).toEqual([30000, 70000, 100000]);
+    expect(refunds.page.every(row => row.approvalOperationId === approval.operationId && row.approvedAt === approved!.approvedAt)).toBe(true);
+    expect(await client.query(api.stock.get, stock)).toMatchObject({ allocatedQuantity: 3, committedQuantity: 0 });
+    expect(await anonymous.query(api.orders.privateView, { ...scope, token: secret })).toMatchObject({ refundedPaise: 200000, netCollectedPaise: 0 });
+    const activity = await client.query(api.businessActivity.history, { businessId, kind: 'order', paginationOpts: { numItems: 50, cursor: null } });
+    expect(activity.page.filter(row => row.event === 'External order refund recorded').map(row => row.amountPaise).sort((a, b) => a! - b!)).toEqual([30000, 70000, 100000]);
+    expect(activity.page.filter(row => row.event === 'External refund approved')).toHaveLength(1);
+    expect((await client.query(api.businessActivity.snapshot, { businessId, currentMinute: Date.now() })).attention.find(item => item.id === `order-${saved.orderId}`)?.reasons).not.toContain('Record approved external refund');
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await client.query(api.recordedFinances.report, { businessId, fromDate: today, throughDate: today, source: 'website', method: 'all' })).toMatchObject({ complete: true, totals: { collectedPaise: 200000, refundedPaise: 200000, netPaise: 0 } });
+    expect(await client.query(api.recordedFinances.report, { businessId, fromDate: today, throughDate: today, source: 'website', method: 'upi' })).toMatchObject({ complete: true, totals: { collectedPaise: 0, refundedPaise: 100000, netPaise: -100000 } });
+    const customerId = await client.mutation(api.customers.create, { businessId, name: 'Several actual transfers', phone: '', email: '', notes: '' });
+    await client.mutation(api.customerHistory.change, { businessId, customerId, recordId: saved.orderId, kind: 'order', expectedVersion: 0, requestKey: crypto.randomUUID() });
+    expect(await client.query(api.customerHistory.spending, { businessId, customerId })).toMatchObject({ collectedPaise: 200000, refundedPaise: 200000, netPaise: 0 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await otherContext?.close(); await ownerAccess(owner, false); }
+});

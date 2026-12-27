@@ -201,8 +201,12 @@ test('oversized real saved orders make combined figures unavailable instead of s
   const shop = await prepare(page, 'finances-budget.localhost');
   const submit = await merchandise(page, request, shop, 50);
   for (let i = 0; i < 11; i++) await submit(i).then(() => undefined);
-  const saved = await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { cursor: null, numItems: 20 } });
-  expect(saved.isDone).toBe(true); expect(saved.page.length).toBe(11);
+  let cursor: string | null = null, count = 0;
+  do {
+    const saved: { page: unknown[]; isDone: boolean; continueCursor: string } = await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { cursor, numItems: 20 } });
+    count += saved.page.length; cursor = saved.isDone ? null : saved.continueCursor;
+  } while (cursor);
+  expect(count).toBe(11);
   const result = await shop.client.query(report, args(shop.businessId));
   expect(result).toMatchObject({ complete: false, totals: null, orders: null, appointments: null });
   await page.goto(`/dashboard/${shop.businessId}/finances`);

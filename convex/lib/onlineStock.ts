@@ -24,6 +24,21 @@ export function balanceDetails(balance: { allocatedQuantity: number; committedQu
   return { allocatedQuantity, committedQuantity, availableQuantity: allocatedQuantity - committedQuantity, revision: balance?.revision ?? 0, initialized: !!balance };
 }
 
+// Persist the computed balance and its paired immutable movement together.
+// Transition functions retain their own guards, arithmetic and retry namespace.
+async function persistMovement(ctx: MutationCtx, balance: Doc<'onlineStockBalances'> | null, reference: StockReference,
+  before: ReturnType<typeof balanceDetails>, after: { allocatedQuantity: number; committedQuantity: number; revision: number },
+  movement: Pick<Doc<'onlineStockMovements'>, 'actorId' | 'reason' | 'quantity' | 'note' | 'operationId'> & { orderId?: Id<'orders'> }) {
+  const fields = { ...reference, location: 'ONLINE' as const, ...after, availableQuantity: after.allocatedQuantity - after.committedQuantity };
+  if (balance) await ctx.db.patch('onlineStockBalances', balance._id, fields);
+  else await ctx.db.insert('onlineStockBalances', fields);
+  await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', ...movement,
+    expectedRevision: before.revision, revision: after.revision,
+    allocatedBefore: before.allocatedQuantity, allocatedAfter: after.allocatedQuantity,
+    committedBefore: before.committedQuantity, committedAfter: after.committedQuantity });
+  return fields;
+}
+
 // Shared owner/import boundary: authenticate here, never write stock from catalog saves.
 // A mutation calling this helper owns the atomic balance + movement transaction.
 export async function adjustOnlineAllocation(ctx: MutationCtx, args: StockReference & {
@@ -53,15 +68,10 @@ export async function adjustOnlineAllocation(ctx: MutationCtx, args: StockRefere
   const revision = before.revision + 1;
   if (!Number.isSafeInteger(revision)) throw new ConvexError('Stock revision limit reached.');
   const { businessId, productId, variantId } = args;
-  const fields = { businessId, productId, variantId, location: 'ONLINE' as const, allocatedQuantity, committedQuantity, revision };
-  if (balance) await ctx.db.patch('onlineStockBalances', balance._id, fields);
-  else await ctx.db.insert('onlineStockBalances', fields);
   const actor = await requireIdentity(ctx);
   if (!actor) throw new ConvexError('Sign in again to continue.');
-  await ctx.db.insert('onlineStockMovements', { businessId, productId, variantId, location: 'ONLINE', actorId: actor._id,
-    reason: args.reason, quantity: args.quantity, note, operationId: args.operationId, expectedRevision: args.expectedRevision, revision,
-    allocatedBefore: before.allocatedQuantity, allocatedAfter: allocatedQuantity, committedBefore: committedQuantity, committedAfter: committedQuantity,
-  });
+  const fields = await persistMovement(ctx, balance, { businessId, productId, variantId }, before, { allocatedQuantity, committedQuantity, revision },
+    { actorId: actor._id, reason: args.reason, quantity: args.quantity, note, operationId: args.operationId });
   return balanceDetails(fields);
 }
 
@@ -85,11 +95,8 @@ export async function commitOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
   for (const { reference, balance, before, quantity, revision, committedQuantity } of prepared) {
     // This namespace cannot collide with a caller-supplied owner operation ID.
     const operationId = `order.accept/${order._id}/${reference.variantId}`;
-    await ctx.db.patch('onlineStockBalances', balance._id, { committedQuantity, revision });
-    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
-      reason: 'accepted_sale', quantity, note: `Accepted pickup request P-${order._id}`, operationId,
-      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: before.allocatedQuantity,
-      committedBefore: before.committedQuantity, committedAfter: committedQuantity });
+    await persistMovement(ctx, balance, reference, before, { allocatedQuantity: before.allocatedQuantity, committedQuantity, revision },
+      { actorId: actor._id, orderId: order._id, reason: 'accepted_sale', quantity, note: `Accepted pickup request P-${order._id}`, operationId });
   }
   return actor._id;
 }
@@ -114,11 +121,8 @@ export async function consumeOrderStock(ctx: MutationCtx, order: Doc<'orders'>) 
   }
   for (const { reference, balance, before, quantity, revision } of prepared) {
     const allocatedQuantity = before.allocatedQuantity - quantity, committedQuantity = before.committedQuantity - quantity;
-    await ctx.db.patch('onlineStockBalances', balance._id, { allocatedQuantity, committedQuantity, revision });
-    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
-      reason: 'fulfilled_sale', quantity, note: `Fulfilled order P-${order._id}`, operationId: `order.fulfill/${order._id}/${reference.variantId}`,
-      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: allocatedQuantity,
-      committedBefore: before.committedQuantity, committedAfter: committedQuantity });
+    await persistMovement(ctx, balance, reference, before, { allocatedQuantity, committedQuantity, revision },
+      { actorId: actor._id, orderId: order._id, reason: 'fulfilled_sale', quantity, note: `Fulfilled order P-${order._id}`, operationId: `order.fulfill/${order._id}/${reference.variantId}` });
   }
   return actor._id;
 }
@@ -137,33 +141,29 @@ export async function releaseCancelledOrderStock(ctx: MutationCtx, order: Doc<'o
     const balance = await onlineBalance(ctx, reference), before = balanceDetails(balance);
     if (!balance || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || before.committedQuantity < item.quantity || before.allocatedQuantity < before.committedQuantity || !Number.isSafeInteger(before.revision + 1)) throw new ConvexError('An order commitment is unavailable. No units were released.');
     const committedQuantity = before.committedQuantity - item.quantity, revision = before.revision + 1;
-    await ctx.db.patch('onlineStockBalances', balance._id, { committedQuantity, revision });
-    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
-      reason: 'cancellation_release', quantity: item.quantity, note: `Cancelled order P-${order._id}`, operationId: `order.cancel/${order._id}/${item.variantId}`,
-      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: before.allocatedQuantity,
-      committedBefore: before.committedQuantity, committedAfter: committedQuantity });
+    await persistMovement(ctx, balance, reference, before, { allocatedQuantity: before.allocatedQuantity, committedQuantity, revision },
+      { actorId: actor._id, orderId: order._id, reason: 'cancellation_release', quantity: item.quantity, note: `Cancelled order P-${order._id}`, operationId: `order.cancel/${order._id}/${item.variantId}` });
   }
 }
 
-// Restock is an explicit merchandise decision, independent of cancellation and
-// money. The caller records the one full return restock in this transaction.
-export async function restockReturnedOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
+// Called after the enclosing return mutation validates the exact saved-line
+// sellable remainders. The whole selective restock and disposition is atomic.
+export async function restockReturnedOrderStock(ctx: MutationCtx, order: Doc<'orders'>, lines: { variantId: Id<'productVariants'>; quantity: number }[], operationId: string) {
   await requireOwner(ctx, order.businessId);
   const actor = await requireIdentity(ctx);
   if (!actor) throw new ConvexError('Sign in again to continue.');
-  if (order.acceptanceStatus !== 'accepted' || order.fulfillmentStatus !== 'fulfilled' || !order.returnApproval || order.returnRestock) throw new ConvexError('Approve a fulfilled merchandise return before restocking it once.');
-  if (!order.items.length || order.items.length > 50 || new Set(order.items.map(item => item.variantId)).size !== order.items.length) throw new ConvexError('Invalid saved order lines. No stock was changed.');
-  for (const item of order.items) {
+  if (order.acceptanceStatus !== 'accepted' || order.fulfillmentStatus !== 'fulfilled' || !order.returnApproval) throw new ConvexError('Approve a fulfilled merchandise return before restocking.');
+  if (!lines.length || lines.length > 50 || new Set(lines.map(line => line.variantId)).size !== lines.length) throw new ConvexError('Select distinct saved return lines.');
+  for (const line of lines) {
+    const item = order.items.find(item => item.variantId === line.variantId);
+    if (!item) throw new ConvexError('Returned variant unavailable in this saved order.');
     const reference = { businessId: order.businessId, productId: item.productId, variantId: item.variantId };
     await ownedStockVariant(ctx, reference);
     const balance = await onlineBalance(ctx, reference), before = balanceDetails(balance);
-    const allocatedQuantity = before.allocatedQuantity + item.quantity, revision = before.revision + 1;
-    if (!balance || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || !Number.isSafeInteger(allocatedQuantity) || !Number.isSafeInteger(revision) || before.allocatedQuantity < before.committedQuantity) throw new ConvexError('The returned allocation is invalid. No units were restocked.');
-    await ctx.db.patch('onlineStockBalances', balance._id, { allocatedQuantity, revision });
-    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
-      reason: 'sellable_return', quantity: item.quantity, note: `Sellable full return P-${order._id}`, operationId: `order.return/${order._id}/${item.variantId}`,
-      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: allocatedQuantity,
-      committedBefore: before.committedQuantity, committedAfter: before.committedQuantity });
+    const allocatedQuantity = before.allocatedQuantity + line.quantity, revision = before.revision + 1;
+    if (!balance || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || !Number.isSafeInteger(allocatedQuantity) || !Number.isSafeInteger(revision) || before.allocatedQuantity < before.committedQuantity) throw new ConvexError('The returned allocation is invalid. No units were restocked.');
+    await persistMovement(ctx, balance, reference, before, { allocatedQuantity, committedQuantity: before.committedQuantity, revision },
+      { actorId: actor._id, orderId: order._id, reason: 'sellable_return', quantity: line.quantity, note: `Sellable received return P-${order._id}`, operationId: `order.return/${order._id}/${operationId}/${item.variantId}` });
   }
   return actor._id;
 }

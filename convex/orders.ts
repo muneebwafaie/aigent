@@ -6,6 +6,7 @@ import { requireIdentity, requireOwner } from './lib/access';
 import { hasPublishedCommerce } from './lib/catalogAccess';
 import { balanceDetails, commitOrderStock, consumeOrderStock, onlineBalance, ownedStockVariant } from './lib/onlineStock';
 import { externalPaymentMethod, requestArgs } from './lib/orderSchema';
+import { orderRefunds, returnQuantities, returnStatus, approvalUsage, moneyReviewVersion, moneyReviewOpen } from './lib/orderReturns';
 import { assertOrderNotCancelled } from './lib/orderLifecycle';
 import { tokenDigest } from './lib/appointmentRules';
 import { snapshotDelivery, deliveryResolved, assertDeliveryResolved } from './lib/orderDelivery';
@@ -31,19 +32,18 @@ async function receiptFor(ctx: QueryCtx, order: Doc<'orders'>) {
   if (receipt && receipt.businessId !== order.businessId) throw new ConvexError('Receipt unavailable in this business.');
   return receipt;
 }
-async function refundFor(ctx: QueryCtx, order: Doc<'orders'>) {
-  const refund = await ctx.db.query('orderRefunds').withIndex('by_order', q => q.eq('orderId', order._id)).unique();
-  if (refund && refund.businessId !== order.businessId) throw new ConvexError('Refund unavailable in this business.');
-  return refund;
-}
+const refundFor = orderRefunds;
 // No token digests, retry signatures, receipt notes or owner audit IDs leave this projection.
-function orderView(order: Doc<'orders'>, receipt: Doc<'orderReceipts'> | null, refund: Doc<'orderRefunds'> | null) {
+function orderView(order: Doc<'orders'>, receipt: Doc<'orderReceipts'> | null, refunds: Awaited<ReturnType<typeof orderRefunds>>) {
+  const refund = refunds.rows[0] ?? null;
   return { orderId: order._id, reference: `P-${order._id}`, source: order.source, acceptanceStatus: order.acceptanceStatus,
     fulfillmentStatus: order.fulfillmentStatus, paymentStatus: order.paymentStatus,
     cancellationStatus: order.cancellationStatus ?? 'none', cancellationReason: order.cancellationReason, cancellationRequestedAt: order.cancellationRequestedAt,
     cancellationResolution: order.cancellationResolution, cancellationResolvedAt: order.cancellationResolvedAt,
-    returnStatus: order.returnRestock ? 'restocked' : order.returnApproval ? 'approved' : 'none',
-    refundStatus: refund ? 'recorded' : order.refundApproval ? 'approved' : 'none', refundedPaise: refund?.amountPaise ?? 0, netCollectedPaise: (receipt?.amountPaise ?? 0) - (refund?.amountPaise ?? 0),
+    returnStatus: returnStatus(order), returnQuantities: returnQuantities(order),
+    refundStatus: refunds.pendingPaise > 0 ? 'approved' : refunds.refundedPaise > 0 ? 'recorded' : 'none', refundedPaise: refunds.refundedPaise, netCollectedPaise: (receipt?.amountPaise ?? 0) - refunds.refundedPaise,
+    refundablePaise: (receipt?.amountPaise ?? 0) - refunds.approvedPaise, pendingRefundPaise: refunds.pendingPaise,
+    refunds: refunds.rows.map(row => ({ amountPaise: row.amountPaise, currency: row.currency, method: row.method, recordedAt: row.recordedAt })), refundsComplete: refunds.complete,
     refund: refund ? { amountPaise: refund.amountPaise, currency: refund.currency, method: refund.method, recordedAt: refund.recordedAt } : null,
     collectedPaise: receipt?.amountPaise ?? 0,
     outstandingPaise: order.acceptanceStatus === 'accepted' && order.cancellationStatus !== 'confirmed' && deliveryResolved(order) ? order.totalPaise - (receipt?.amountPaise ?? 0) : 0,
@@ -111,7 +111,7 @@ export const saveRequest = internalMutation({
     if (!Number.isSafeInteger(subtotalPaise)) throw new ConvexError('The request total is too large.');
     const totalPaise = subtotalPaise + (delivery?.feePaise ?? 0);
     if (!Number.isSafeInteger(totalPaise)) throw new ConvexError('The request total is too large.');
-    const orderId = await ctx.db.insert('orders', { businessId, source: 'website', acceptanceStatus: 'requested', fulfillmentStatus: 'unfulfilled', paymentStatus: 'unpaid',
+    const orderId = await ctx.db.insert('orders', { workIndexed: true, returnWorkOpen: false, moneyReviewOpen: false, refundWorkOpen: false, cancellationMoneyWorkOpen: false, businessId, source: 'website', acceptanceStatus: 'requested', fulfillmentStatus: 'unfulfilled', paymentStatus: 'unpaid',
       businessName: shop.site.title, businessContact: shop.site.contact, whatsappPhone: shop.settings.whatsappPhone, currency: 'INR', items,
       subtotalPaise, pickupFeePaise: 0, totalPaise, shopperName, phone, ...(delivery ? { delivery } : {}),
       pickup: { method: 'pickup', instructions: shop.settings.pickupInstructions, arrangement: pickupArrangement }, submittedAt: Date.now(), submissionHash: tokenHash, submissionSignature: signature, tokenHash });
@@ -119,8 +119,11 @@ export const saveRequest = internalMutation({
   },
 });
 async function ownerOrderView(ctx: QueryCtx, order: Doc<'orders'>) {
-  const receipt = await receiptFor(ctx, order), refund = await refundFor(ctx, order);
-  return { ...orderView(order, receipt, refund), refundApprovalAudit: order.refundApproval ?? null, refundAudit: refund ? { refundId: refund._id, receiptId: refund.receiptId, actorId: refund.actorId, operationId: refund.operationId, reference: refund.reference, note: refund.note, approvedAt: refund.approvedAt, approvedBy: refund.approvedBy } : null, returnAudit: order.returnApproval ? { ...order.returnApproval, restock: order.returnRestock ?? null } : null, cancellationAudit: order.cancellationOperationId ? { actorId: order.cancellationResolvedBy, operationId: order.cancellationOperationId } : null, hasPrivateLink: !!order.tokenHash,
+  const receipt = await receiptFor(ctx, order), refunds = await refundFor(ctx, order), refund = refunds.rows[0] ?? null;
+  const moneyReviewAudit = await ctx.db.query('orderMoneyReviews').withIndex('by_order', q => q.eq('orderId', order._id)).order('desc').first();
+  if (moneyReviewAudit && moneyReviewAudit.businessId !== order.businessId) throw new ConvexError('Money review unavailable in this business.');
+  const usage = order.refundApproval ? await approvalUsage(ctx, order, order.refundApproval) : null;
+  return { ...orderView(order, receipt, refunds), moneyReviewAudit, moneyReviewVersion: moneyReviewVersion(order), moneyReviewOpen: moneyReviewOpen(order), refundApprovalAudit: order.refundApproval && usage && usage.remainingPaise > 0 ? { ...order.refundApproval, recordedPaise: usage.recordedPaise, remainingPaise: usage.remainingPaise } : null, refundAudit: refund ? { refundId: refund._id, receiptId: refund.receiptId, actorId: refund.actorId, operationId: refund.operationId, reference: refund.reference, note: refund.note, approvedAt: refund.approvedAt, approvedBy: refund.approvedBy } : null, returnAudit: order.returnApproval ? { ...order.returnApproval, restock: order.returnRestock ?? null } : null, cancellationAudit: order.cancellationOperationId ? { actorId: order.cancellationResolvedBy, operationId: order.cancellationOperationId } : null, hasPrivateLink: !!order.tokenHash,
     receiptAudit: receipt ? { receiptId: receipt._id, actorId: receipt.actorId, reference: receipt.reference, note: receipt.note, operationId: receipt.operationId } : null };
 }
 export const ownerGet = query({
@@ -134,7 +137,7 @@ export const ownerList = query({
   args: { businessId: v.id('businesses'), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { businessId, paginationOpts }) => {
     await requireOwner(ctx, businessId);
-    const result = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).order('desc').paginate(paginationOpts);
+    const result = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).order('desc').paginate({ ...paginationOpts, numItems: Math.min(20, paginationOpts.numItems), maximumBytesRead: 1_000_000 });
     return { ...result, page: await Promise.all(result.page.map(async order => {
       return ownerOrderView(ctx, order);
     })) };
@@ -239,7 +242,7 @@ export const recordReceipt = mutation({
     const recordedAt = Date.now();
     const receiptId = await ctx.db.insert('orderReceipts', { businessId, orderId, source: order.source, currency: order.currency,
       amountPaise, method, reference, note, operationId, actorId: actor._id, recordedAt });
-    await ctx.db.patch('orders', orderId, { paymentStatus: 'paid' });
+    await ctx.db.patch('orders', orderId, { paymentStatus: 'paid', moneyReviewOpen: moneyReviewOpen({ ...order, paymentStatus: 'paid' }) });
     return { receiptId, recordedAt };
   },
 });

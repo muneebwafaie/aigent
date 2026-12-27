@@ -30,7 +30,9 @@ function cleanup() {
 }
 
 function stopChild(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  if (!child) return Promise.resolve();
+  const signal = name => { try { return child === backend ? process.kill(-child.pid, name) : child.kill(name); } catch { return false; } };
+  if (child.exitCode !== null || child.signalCode !== null) { if (child === backend) signal('SIGTERM'); return Promise.resolve(); }
   const pending = stopping.get(child);
   if (pending) return pending;
   const stopped = new Promise(resolve => {
@@ -42,7 +44,7 @@ function stopChild(child) {
     }
     // Subscribe before signaling. A signaled exit leaves exitCode null and sets signalCode.
     child.once('exit', finish);
-    escalation = setTimeout(() => child.kill('SIGKILL'), 5000);
+    escalation = setTimeout(() => signal('SIGKILL'), 5000);
     deadline = setTimeout(() => {
       console.error(`Test subprocess ${child.pid} did not stop within six seconds; continuing resource cleanup.`);
       process.exitCode = 1;
@@ -50,7 +52,7 @@ function stopChild(child) {
       child.stdout?.destroy(); child.stderr?.destroy();
       finish();
     }, 6000);
-    if (!child.kill('SIGTERM')) finish();
+    if (!signal('SIGTERM')) finish();
   });
   stopping.set(child, stopped);
   return stopped;
@@ -140,7 +142,7 @@ try {
   await cp(join(root, 'package.json'), join(fixture, 'package.json'));
   await symlink(join(root, 'node_modules'), join(fixture, 'node_modules'), 'dir');
   checkRunning();
-  backend = spawn(process.execPath, [convexCli, 'dev'], { cwd: fixture, env: localEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  backend = spawn(process.execPath, [convexCli, 'dev'], { cwd: fixture, env: localEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   console.log(`Isolated fixture ${fixture}; backend launcher PID ${backend.pid}.`);
   let backendLog = '';
   backend.stdout.on('data', chunk => { backendLog = (backendLog + chunk).slice(-16000); });

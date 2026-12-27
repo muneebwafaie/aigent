@@ -43,7 +43,10 @@ An immutable owner record of approved money returned outside the platform, backe
 A shopper request through a scoped private link for the owner to confirm or decline. A confirmed cancellation releases accepted, unfulfilled commitments without adding online allocation; fulfilled merchandise requires a separate explicit sellable return restock.
 
 **Merchandise return**:
-An owner-approved return of previously fulfilled merchandise. Approval and refund recording do not restore online allocation. Only an explicit owner restock of received sellable units adds allocation.
+An owner-approved return of actual quantities from previously fulfilled saved lines, classified as sellable or unsellable. Approval and refund recording do not restore online allocation. Only an explicit owner restock of received sellable units adds allocation; an explicit unsellable disposition closes damaged returned quantities without restoring stock.
+
+**Order money review**:
+An explicit owner financial decision for the current received return quantities and any confirmed cancellation on a paid order. Approving an actual refund amount or recording a reasoned no-further-refund outcome completes that review. Goods disposition never completes money review; later returned quantities reopen it. Approval is separate from recording money actually returned.
 
 **Order fulfillment**:
 The owner's explicit confirmation that all accepted merchandise has been handed over. It consumes the saved quantities from both total online allocation and committed stock atomically; it does not record payment or make sold units available again.
