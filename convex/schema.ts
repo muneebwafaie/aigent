@@ -8,6 +8,7 @@ import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
 
 import { orders, orderSettings, orderReceipts } from './lib/orderSchema';
+import { orderDeliveryQuotes, orderDeliveryAgreements } from './lib/orderDelivery';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
 import { appointmentConflictReviews, bookingPolicyValidator } from './lib/appointmentConflictSchema';
@@ -20,6 +21,7 @@ export default defineSchema({
   onlineStockBalances, onlineStockMovements,
   appointmentConflictReviews,
   orders, orderSettings, orderReceipts,
+  orderDeliveryQuotes, orderDeliveryAgreements,
   inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,

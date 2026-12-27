@@ -25,7 +25,7 @@ export function PublishedProducts({ businessId, hostname, mediaBase }: { busines
     {status === 'LoadingFirstPage' && <p>Loading products…</p>}
     {status === 'Exhausted' && !results.length && <p>No products published yet.</p>}
     <div className="grid">{results.map(product => <ProductCard key={product.productId} product={product} businessId={businessId} hostname={hostname} mediaBase={mediaBase} add={settings ? add : undefined} locked={cartLocked} />)}</div>
-    {settings && <PickupCart businessId={businessId} hostname={hostname} items={cart} setItems={setCart} instructions={settings.pickupInstructions} onLockChange={setCartLocked} />}
+    {settings && <PickupCart businessId={businessId} hostname={hostname} items={cart} setItems={setCart} instructions={settings.pickupInstructions} deliverySettings={settings.delivery} onLockChange={setCartLocked} />}
     {status === 'CanLoadMore' && <button className="secondary" onClick={() => loadMore(20)}>More products</button>}
   </section>;
 }
