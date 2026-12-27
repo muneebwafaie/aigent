@@ -6,8 +6,11 @@ export const requestArgs = { businessId: v.id('businesses'), hostname: v.string(
 export const orderSettings = defineTable({ businessId: v.id('businesses'), whatsappPhone: v.string(), pickupInstructions: v.string() }).index('by_business', ['businessId']);
 export const orders = defineTable({
   businessId: v.id('businesses'), source: v.literal('website'),
-  // Later acceptance, fulfillment and money transitions extend these separately.
-  acceptanceStatus: v.literal('requested'), fulfillmentStatus: v.literal('unfulfilled'), paymentStatus: v.literal('unpaid'),
+  // Request decisions are independent of fulfillment and money.
+  acceptanceStatus: v.union(v.literal('requested'), v.literal('accepted'), v.literal('rejected')),
+  acceptedAt: v.optional(v.number()), acceptedBy: v.optional(v.id('identities')),
+  rejectedAt: v.optional(v.number()), rejectedBy: v.optional(v.id('identities')), rejectionReason: v.optional(v.string()),
+  fulfillmentStatus: v.literal('unfulfilled'), paymentStatus: v.literal('unpaid'),
   businessName: v.string(), businessContact: v.string(), whatsappPhone: v.string(), currency: v.literal('INR'),
   items: v.array(v.object({ productId: v.id('products'), variantId: v.id('productVariants'), publishedRevision: v.number(),
     name: v.string(), description: v.string(), size: v.string(), color: v.string(), quantity: v.number(), unitPricePaise: v.number(), lineTotalPaise: v.number() })),
