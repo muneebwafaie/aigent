@@ -7,6 +7,7 @@ import { ConvexError } from 'convex/values';
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import type { Doc, Id } from '@/convex/_generated/dataModel';
+import { CustomerHistory } from './customer-history';
 import { OwnerWorkspace } from './workspace';
 
 export function OwnerCustomers({ businessId, customerId }: { businessId: string; customerId?: string }) {
@@ -43,7 +44,7 @@ function CustomerDetail({ businessId, customerId }: { businessId: Id<'businesses
   const customer = useQuery(api.customers.get, { businessId, customerId });
   const [editing, setEditing] = useState(false);
   if (!customer) return <p role="status">Loading customer…</p>;
-  return <><h1>{editing ? 'Edit customer' : customer.name}</h1>{editing ? <CustomerForm businessId={businessId} customer={customer} onClose={() => setEditing(false)} /> : <><section className="card" aria-label="Customer details"><dl><dt>Phone</dt><dd>{customer.phone || 'Not recorded'}</dd><dt>Email</dt><dd>{customer.email || 'Not recorded'}</dd><dt>Notes</dt><dd className="customer-notes">{customer.notes || 'No notes'}</dd></dl></section><button onClick={() => setEditing(true)}>Edit customer</button></>}</>;
+  return <><h1>{editing ? 'Edit customer' : customer.name}</h1>{editing ? <CustomerForm businessId={businessId} customer={customer} onClose={() => setEditing(false)} /> : <><section className="card" aria-label="Customer details"><dl><dt>Phone</dt><dd>{customer.phone || 'Not recorded'}</dd><dt>Email</dt><dd>{customer.email || 'Not recorded'}</dd><dt>Notes</dt><dd className="customer-notes">{customer.notes || 'No notes'}</dd></dl></section><button onClick={() => setEditing(true)}>Edit customer</button><CustomerHistory key={customerId} businessId={businessId} customerId={customerId} /></>}</>;
 }
 
 function CustomerForm({ businessId, customer, onClose }: { businessId: Id<'businesses'>; customer?: Doc<'customers'>; onClose?: () => void }) {
