@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@/convex/_generated/api';
 
-export type AppointmentView = NonNullable<FunctionReturnType<typeof api.appointments.privateView>>;
+export type AppointmentView = Omit<NonNullable<FunctionReturnType<typeof api.appointments.privateView>>, 'changeCutoffAt'>;
 export function servicePrice(durationMinutes: number, pricePaise: number) {
   return `${durationMinutes} minutes · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(pricePaise / 100)}`;
 }

@@ -3,6 +3,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { ConvexProvider, ConvexReactClient, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
+import { VisitorAppointmentChanges } from './appointment-changes';
 import { AppointmentDetails } from './appointment-details';
 
 export function PrivateAppointment() {
@@ -25,7 +26,7 @@ function PrivateView() {
   const booking = useQuery(api.appointments.privateView, access ?? 'skip');
   if (!access || booking === undefined) return <p role="status">Loading your appointment…</p>;
   if (!booking) return <Unavailable />;
-  return <><h1>Your confirmed appointment</h1><AppointmentDetails appointment={booking} /><p>Keep this link private. Anyone with it can view this appointment. Contact the business if you need changes.</p></>;
+  return <><h1>{booking.status === 'confirmed' ? 'Your confirmed appointment' : booking.status === 'cancelled' ? 'Appointment cancelled' : 'Your appointment'}</h1><AppointmentDetails appointment={booking} /><VisitorAppointmentChanges access={access} booking={booking} /><p>Keep this link private. Anyone with it can view and manage this appointment before the visitor cutoff.</p></>;
 }
 class PrivateError extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

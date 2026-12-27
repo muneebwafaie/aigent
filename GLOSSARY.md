@@ -84,6 +84,9 @@ The fixed length of a listed service, set by the business owner using a business
 **After-appointment buffer**:
 Owner-configured protected time following a service, using a business-wide default or per-service override. It affects availability and capacity without extending the visitor-facing service duration.
 
+**Visitor change cutoff**:
+A business-wide number of elapsed minutes before an appointment's current start. Visitors may cancel or reschedule the same service through a private link strictly before that deadline. At the deadline and afterward, changes require owner handling.
+
 **Start-time spacing**:
 The business-configured interval between candidate appointment starts. It is independent of service duration; only starts satisfying availability and capacity rules can be booked.
 

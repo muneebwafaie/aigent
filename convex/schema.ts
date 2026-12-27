@@ -40,7 +40,8 @@ export default defineSchema({
     .index('by_business', ['businessId']).index('by_publication', ['businessId', 'isPublished']),
   appointments: defineTable({
     businessId: v.id('businesses'), serviceId: v.id('appointmentServices'),
-    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.union(v.literal('website'), v.literal('phone'), v.literal('walk-in')), status: v.literal('confirmed'),
+    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.union(v.literal('website'), v.literal('phone'), v.literal('walk-in')), status: v.union(v.literal('confirmed'), v.literal('cancelled')),
+    changeVersion: v.optional(v.number()), cancelledAt: v.optional(v.number()), changedBy: v.optional(v.union(v.literal('visitor'), v.literal('owner'))),
     businessName: v.string(), businessContact: v.string(), serviceName: v.string(), serviceDescription: v.string(),
     durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
     startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),

@@ -9,6 +9,7 @@
  */
 
 import type * as appointmentAvailability from "../appointmentAvailability.js";
+import type * as appointmentChanges from "../appointmentChanges.js";
 import type * as appointmentConflicts from "../appointmentConflicts.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointmentManual from "../appointmentManual.js";
@@ -63,6 +64,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   appointmentAvailability: typeof appointmentAvailability;
+  appointmentChanges: typeof appointmentChanges;
   appointmentConflicts: typeof appointmentConflicts;
   appointmentLinks: typeof appointmentLinks;
   appointmentManual: typeof appointmentManual;

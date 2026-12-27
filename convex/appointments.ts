@@ -6,9 +6,10 @@ import { requireOwner } from './lib/access';
 import { capabilitySetup } from './lib/capabilitySetup';
 import { normalizeHostname } from './lib/hostname';
 import { appointmentNow } from './lib/appointmentClock';
-import { bookingArgs, day, effectiveService, schedulingModel, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
-import { settingsFor, availableStarts, admitAppointment } from './lib/appointmentAdmission';
 import { eligibleStaff } from './lib/appointmentStaff';
+import { bookingArgs, day, schedulingModel, effectiveService, minute, serviceValidator, settingsFields, tokenDigest, validateService, validateSettings } from './lib/appointmentRules';
+
+import { settingsFor, availableStarts, admitAppointment } from './lib/appointmentAdmission';
 
 const contextArgs = { businessId: v.id('businesses'), hostname: v.string() };
 async function publishedBusiness(ctx: QueryCtx, businessId: Id<'businesses'>, input: string) {
@@ -27,14 +28,14 @@ async function ownedService(ctx: QueryCtx, businessId: Id<'businesses'>, service
   if (!service || service.businessId !== businessId) throw new ConvexError('Service unavailable in this business.');
   return service;
 }
-async function ownedAppointment(ctx: QueryCtx, businessId: Id<'businesses'>, appointmentId: Id<'appointments'>) {
+export async function ownedAppointment(ctx: QueryCtx, businessId: Id<'businesses'>, appointmentId: Id<'appointments'>) {
   const booking = await ctx.db.get('appointments', appointmentId);
   if (!booking || booking.businessId !== businessId) throw new ConvexError('Appointment unavailable in this business.');
   return booking;
 }
 function visitorDetails(booking: Doc<'appointments'>) {
-  return { appointmentId: booking._id, status: booking.status, businessName: booking.businessName, businessContact: booking.businessContact,
-    staffId: booking.staffId, staffName: booking.staffName, schedulingModel: booking.schedulingModel ?? 'capacity', serviceName: booking.serviceName, serviceDescription: booking.serviceDescription, durationMinutes: booking.durationMinutes, pricePaise: booking.pricePaise,
+  return { appointmentId: booking._id, staffId: booking.staffId, staffName: booking.staffName, schedulingModel: booking.schedulingModel ?? 'capacity', status: booking.status, changeVersion: booking.changeVersion ?? 0, businessName: booking.businessName, businessContact: booking.businessContact,
+    serviceName: booking.serviceName, serviceDescription: booking.serviceDescription, durationMinutes: booking.durationMinutes, pricePaise: booking.pricePaise,
     timeZone: booking.timeZone, startsAt: booking.startsAt, serviceEndsAt: booking.serviceEndsAt, visitorName: booking.visitorName, phone: booking.phone };
 }
 export const getSettings = query({
@@ -61,7 +62,7 @@ export const saveSettings = mutation({
         throw new ConvexError('Scheduling model cannot change while confirmed appointments or their buffers are still active. Finish or explicitly cancel those commitments first.');
       }
     }
-    const values = { ...settings, model, businessId };
+    const values = { ...settings, changeCutoffMinutes: settings.changeCutoffMinutes ?? existing?.changeCutoffMinutes ?? 60, model, businessId };
     if (existing) await ctx.db.replace('appointmentSettings', existing._id, values);
     else await ctx.db.insert('appointmentSettings', values);
     await ctx.db.patch('businesses', businessId, { timeZone });
@@ -159,14 +160,21 @@ export const ownerList = query({
 export const privateView = query({
   args: { businessId: v.string(), appointmentId: v.string(), token: v.string() },
   handler: async (ctx, { businessId: inputBusiness, appointmentId: inputAppointment, token }) => {
-    const businessId = ctx.db.normalizeId('businesses', inputBusiness);
-    const appointmentId = ctx.db.normalizeId('appointments', inputAppointment);
-    if (!businessId || !appointmentId || !/^[a-f0-9]{64}$/.test(token)) return null;
-    const booking = await ctx.db.get('appointments', appointmentId);
-    if (!booking || booking.businessId !== businessId || !booking.tokenHash || await tokenDigest(token) !== booking.tokenHash) return null;
-    return visitorDetails(booking);
+    const booking = await privateAppointment(ctx, { businessId: inputBusiness, appointmentId: inputAppointment, token });
+    if (!booking) return null;
+    const settings = await settingsFor(ctx, booking.businessId);
+    return { ...visitorDetails(booking), changeCutoffAt: booking.startsAt - (settings.changeCutoffMinutes ?? 60) * minute };
   },
 });
+export const privateArgs = { businessId: v.string(), appointmentId: v.string(), token: v.string() };
+export async function privateAppointment(ctx: QueryCtx, access: { businessId: string; appointmentId: string; token: string }) {
+  const businessId = ctx.db.normalizeId('businesses', access.businessId);
+  const appointmentId = ctx.db.normalizeId('appointments', access.appointmentId);
+  if (!businessId || !appointmentId || !/^[a-f0-9]{64}$/.test(access.token)) return null;
+  const booking = await ctx.db.get('appointments', appointmentId);
+  if (!booking || booking.businessId !== businessId || !booking.tokenHash || await tokenDigest(access.token) !== booking.tokenHash) return null;
+  return booking;
+}
 export const revokeLink = mutation({
   args: { businessId: v.id('businesses'), appointmentId: v.id('appointments') },
   handler: async (ctx, { businessId, appointmentId }) => {
