@@ -1,0 +1,181 @@
+{
+  "purpose": "isolated-new-version-owner-review",
+  "status": "owner-smoke-passed",
+  "baseCommit": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a",
+  "vercel": {
+    "scope": "muneeb-wafaies-projects",
+    "orgId": "team_BDwViNdBAXzGUUdQvZXmNdD8",
+    "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
+    "projectName": "aigent-next-preview",
+    "environment": "preview",
+    "ownerOrigin": "https://aigent-next-preview-m7vzouqzr-muneeb-wafaies-projects.vercel.app",
+    "deploymentId": "dpl_AWAqjhKg8tLjkpqyzUwxv2ia2jSM",
+    "failedBootstrapDeployment": "dpl_GMPSLWx2KwCSGKMe7WuYk3fheSnk",
+    "deploymentProtection": "disabled-on-new-preview-project-only",
+    "previousPreview": {
+      "ownerOrigin": "https://aigent-next-preview-ohu7k20k7-muneeb-wafaies-projects.vercel.app",
+      "deploymentId": "dpl_J2UcoSF8CBynG9LhXPtXEfDYnhW6",
+      "sourceCommit": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a"
+    }
+  },
+  "convex": {
+    "team": "muneebwafaie0",
+    "project": "aigent-next-preview",
+    "reference": "muneebwafaie0:aigent-next-preview:dev/hosted-review",
+    "deployment": "strong-orca-807",
+    "type": "dev",
+    "url": "https://strong-orca-807.convex.cloud",
+    "siteUrl": "https://strong-orca-807.convex.site",
+    "hostnameSuffix": "preview-storefront.invalid"
+  },
+  "clerk": {
+    "applicationId": "app_3Ny3BHjub8KvDNsrp56sEJ1ifl5",
+    "instanceId": "ins_3Ny3BKlM66vGGBbdL6xerEK1Fp7",
+    "environment": "development",
+    "issuer": "https://regular-guppy-8581.clerk.accounts.dev",
+    "jwtAudience": "convex"
+  },
+  "tenantHttpsPublication": "verified-two-exact-free-test-aliases-wildcard-unverified",
+  "testAliases": {
+    "status": "verified-real-https",
+    "assignments": [
+      {
+        "label": "A",
+        "hostname": "aigent-test6-a-6686c4.vercel.app",
+        "businessId": "j57expz5r3ngkhxbmvzzxq8ej58mwwem",
+        "previousHostname": "test-6-a.preview-storefront.invalid",
+        "providerAliasId": "680dd298c78ebde9e565d0ae525af9668bb6e63b60177f10fe197357b749e1156d4a4a34661671f21cf080ab6eb3d97be2e743cf3acf7deb007f161f8ef2bf7b"
+      },
+      {
+        "label": "B",
+        "hostname": "aigent-test6-b-6686c4.vercel.app",
+        "businessId": "j576fwyhcwms7afa3e0hcbz2518mwjm5",
+        "previousHostname": "test-6-b.preview-storefront.invalid",
+        "providerAliasId": "5e3eb9b6626380264d47dbf69a3a5abe31be8af2671c983e6d2ef36c0ef80bdad046090dd65cded5b677d9e6eaba95dea12d61513ad66bb3baa70447e7f76249"
+      }
+    ],
+    "providerPreflight": {
+      "cliVersion": "69.10.0",
+      "aliasHelp": "vercel alias set api-ownv3nc9f8.vercel.app my-api.vercel.app",
+      "documentation": "https://vercel.com/docs/cli/alias",
+      "lookupResult": "both-404-in-authenticated-scope-not-reserved-global-availability-unproven",
+      "projectIdentity": "exact-pinned-project-and-account-confirmed",
+      "checkedAt": "2026-12-27T15:11:14.167Z",
+      "metadata": {
+        "checkedAt": "2026-12-27T15:11:14.167Z",
+        "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
+        "accountId": "team_BDwViNdBAXzGUUdQvZXmNdD8",
+        "deploymentId": "dpl_J2UcoSF8CBynG9LhXPtXEfDYnhW6",
+        "aliases": [
+          {
+            "hostname": "aigent-test6-a-6686c4.vercel.app",
+            "previous": null
+          },
+          {
+            "hostname": "aigent-test6-b-6686c4.vercel.app",
+            "previous": null
+          }
+        ],
+        "note": "Absent aliases are not reserved; global availability is confirmed only by assignment."
+      }
+    },
+    "verification": {
+      "checkedAt": "2026-12-27T15:21:33.851Z",
+      "provider": "both-alias-IDs-read-back-on-same-ready-preview",
+      "anonymousApis": "correct-ID-and-published-snapshot-crossed-context-denied",
+      "browser": "real-T3-incognito-secure-HTTPS-200-A-B-A-B-distinct",
+      "cacheControl": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "publicOwnerPaths": "sign-in-sign-up-dashboard-and-business-dashboard-404-both-hosts",
+      "auth": "no-Clerk-loaded-on-public-hosts-owner-origin-remains-exact",
+      "privateDraft": "withheld-from-public-HTML-and-query",
+      "reactivePublication": "A-updated-without-document-reload-B-unchanged",
+      "restoration": "original-published-content-and-drafts-restored",
+      "oldHostnameRoutes": "withdrawn",
+      "cleanup": "temporary-smoke-businesses-and-users-zero-owned-browser-tabs-closed",
+      "limitations": [
+        "same-human-owner-A-B-is-not-independent-human-isolation",
+        "fixed-aliases-only-no-wildcard-claim",
+        "Google-and-real-inbox-delivery-unverified",
+        "no-production-activation"
+      ],
+      "snapshot": "unavailable-background-window-not-producing-frames-DOM-checks-passed"
+    },
+    "implementationChecks": {
+      "checkedAt": "2026-12-27T15:13:03.618Z",
+      "baseCommit": "c8486dd4b9dd5f413f18f028f1ba7cf386297e13",
+      "tdd": "observed-red-green-at-public-Convex-and-CLI-seams",
+      "focusedPreviewChecks": 16,
+      "productionModeStorefrontChecks": 6,
+      "optimizedBuild": "passed-in-production-mode-regression",
+      "rootAndConvexTypes": "passed",
+      "fixtureAndProcessCleanup": "passed",
+      "hostedCodeOrAliasWrites": "none",
+      "hostedHttps": "pending-parent-review-and-stage-two"
+    },
+    "previousMappings": [
+      {
+        "hostname": "aigent-test6-a-6686c4.vercel.app",
+        "previous": null
+      },
+      {
+        "hostname": "aigent-test6-b-6686c4.vercel.app",
+        "previous": null
+      }
+    ],
+    "rollbackForDeploymentId": "dpl_AWAqjhKg8tLjkpqyzUwxv2ia2jSM",
+    "assignedDeploymentId": "dpl_AWAqjhKg8tLjkpqyzUwxv2ia2jSM",
+    "assignedAt": "2026-12-27T15:18:03.644Z"
+  },
+  "productionActivation": "not-authorized",
+  "legacyChanges": "none",
+  "sourceCommit": "beb2f9d5c70af43957d2c1e9582799a481721c42",
+  "deployedAt": "2026-12-27T15:16:45.283Z",
+  "sourceHasUncommittedChanges": false,
+  "localRegression": {
+    "mode": "optimized-next-build-and-start",
+    "checksPassed": 53,
+    "durationMinutes": 11.3,
+    "testedHead": "c093b83d5050a5eb89e92ad1827305c761910d23",
+    "integrationTip": "1c296bee40e82ea61a5ce282498ce367f1ffc8d2",
+    "fixtureCleanup": "passed",
+    "checkedAt": "2026-12-26T20:59:43.518789+00:00"
+  },
+  "preRefreshBackup": {
+    "createdAt": "2026-12-27T15:16:06.795Z",
+    "sourceDeployment": "strong-orca-807",
+    "compatibleSource": "c5a1071d6e9462cbfe17ce7fcd0abd3d61f7121a",
+    "compatibleSchemaSha256": "085351f684ec9064b4e8941c70762ebdab4facb53999487a20b70512fb5dea36",
+    "includeFileStorage": true,
+    "retention": "private-outside-git-through-hosted-review"
+  },
+  "deploymentVerification": {
+    "readyState": "READY",
+    "target": null,
+    "projectId": "prj_rVUYjKCyqf6ZMzl1VulWZgLUC8vy",
+    "accountId": "team_BDwViNdBAXzGUUdQvZXmNdD8",
+    "frontendEnvironment": "preview-only",
+    "backendAuthority": "exact-assigned-owner-hostname",
+    "bootstrap": "failed-record-preserved",
+    "buildGuards": "16-focused-preview-checks-passed-after-integration-merge",
+    "checkedAt": "2026-12-27T15:21:33.851Z",
+    "ownerOrigin": "https://aigent-next-preview-m7vzouqzr-muneeb-wafaies-projects.vercel.app",
+    "sourceCommit": "beb2f9d5c70af43957d2c1e9582799a481721c42",
+    "fixedAliases": "same-deployment-verified"
+  },
+  "smokeCheckedAt": "2026-12-27T15:20:24.436Z",
+  "smoke": {
+    "ownerLogin": "development-email-code-passed",
+    "authorizedWorkspace": "passed",
+    "persistedEdits": "passed",
+    "concurrentBusinessIsolation": "passed",
+    "publicationProjection": "passed",
+    "privateDrafts": "passed",
+    "logout": "passed",
+    "fixtureCleanup": "passed",
+    "tenantHttpsStorefront": "two-retained-fixed-aliases-passed-separate-real-browser-check",
+    "hostedGoogleAndInboxDelivery": "unverified",
+    "newOwnerCapabilities": "persisted-preview-approval-and-publication-gate-passed",
+    "template": "studio-passed",
+    "revokedAccess": "hosted-ui-and-direct-backend-passed"
+  }
+}

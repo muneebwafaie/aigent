@@ -1,0 +1,10 @@
+{
+  "context": "Synthetic Pune clothing assortment from a phone album and handwritten notes; not a real owner study.",
+  "notes": "Linen shirts M/L blue, L costs extra; kurta S/M indigo; stoles one size ochre; sample details still unknown. One kurta back photo was filed with the shirts. Stole needs its own care description and lower price.",
+  "products": [
+    { "name": "Linen shirt", "photos": ["linen-front.png", "linen-back.png", "linen-detail.png"], "variants": [{ "size": "M", "color": "Blue" }, { "size": "L", "color": "Blue", "price": "1499.75" }] },
+    { "name": "Indigo kurta", "photos": ["kurta-front.png", "kurta-back.png"], "variants": [{ "size": "S", "color": "Indigo" }, { "size": "M", "color": "Indigo" }] },
+    { "name": "Cotton stole", "photos": ["stole-front.png", "stole-detail.png"], "variants": [{ "size": "One size", "color": "Ochre" }], "description": "Hand wash separately. Soft cotton stole.", "price": "699.50" },
+    { "name": "Unidentified sample", "photos": ["sample.png"], "variants": [] }
+  ]
+}

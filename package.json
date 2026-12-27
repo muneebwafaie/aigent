@@ -1,0 +1,38 @@
+{
+  "name": "aigent",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "dev:backend": "convex dev",
+    "build:preview": "node scripts/build-preview.mjs",
+    "deploy:preview": "node scripts/deploy-preview.mjs",
+    "smoke:preview": "node scripts/smoke-preview.mjs",
+    "aliases:preview": "node scripts/alias-preview.mjs",
+    "test:preview": "vitest run"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
+    "convex": "^1.52.0",
+    "convex-helpers": "^0.1.140",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@clerk/backend": "^3.41.0",
+    "@clerk/testing": "^2.3.22",
+    "@edge-runtime/vm": "^5.0.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "convex-test": "^0.0.76",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
