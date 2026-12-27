@@ -7,6 +7,7 @@ import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSche
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
 
+import { orderRefunds } from './lib/orderRefundSchema';
 import { orders, orderSettings, orderReceipts } from './lib/orderSchema';
 import { orderDeliveryQuotes, orderDeliveryAgreements } from './lib/orderDelivery';
 
@@ -20,7 +21,7 @@ export default defineSchema({
   assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
   appointmentConflictReviews,
-  orders, orderSettings, orderReceipts,
+  orders, orderSettings, orderReceipts, orderRefunds,
   orderDeliveryQuotes, orderDeliveryAgreements,
   inquiryForms, inquirySubmissions,
   products: defineTable({
@@ -44,7 +45,8 @@ export default defineSchema({
     .index('by_business', ['businessId']).index('by_publication', ['businessId', 'isPublished']),
   appointments: defineTable({
     businessId: v.id('businesses'), serviceId: v.id('appointmentServices'),
-    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.union(v.literal('website'), v.literal('phone'), v.literal('walk-in')), status: v.union(v.literal('confirmed'), v.literal('cancelled')),
+    schedulingModel: v.optional(v.union(v.literal('capacity'), v.literal('staff'))), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()), source: v.union(v.literal('website'), v.literal('phone'), v.literal('walk-in')), status: v.union(v.literal('confirmed'), v.literal('cancelled'), v.literal('completed'), v.literal('no-show')),
+    attendanceRecordedAt: v.optional(v.number()), attendanceRecordedBy: v.optional(v.id('identities')),
     changeVersion: v.optional(v.number()), cancelledAt: v.optional(v.number()), changedBy: v.optional(v.union(v.literal('visitor'), v.literal('owner'))),
     businessName: v.string(), businessContact: v.string(), serviceName: v.string(), serviceDescription: v.string(),
     durationMinutes: v.number(), afterBufferMinutes: v.number(), pricePaise: v.number(), timeZone: v.string(),
@@ -52,6 +54,15 @@ export default defineSchema({
     visitorName: v.optional(v.string()), phone: v.optional(v.string()), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
     bookingPolicy: v.optional(bookingPolicyValidator),
   }).index('by_business_start', ['businessId', 'startsAt']).index('by_business_source', ['businessId', 'source']),
+  appointmentMoney: defineTable({
+    businessId: v.id('businesses'), appointmentId: v.id('appointments'), kind: v.union(v.literal('receipt'), v.literal('refund')),
+    receiptId: v.optional(v.id('appointmentMoney')), ownerApproved: v.optional(v.literal(true)),
+    requestKey: v.string(), amountPaise: v.number(), currency: v.literal('INR'),
+    method: v.union(v.literal('cash'), v.literal('upi'), v.literal('other')), note: v.string(),
+    recordedAt: v.number(), recordedBy: v.id('identities'),
+    source: v.union(v.literal('website'), v.literal('phone'), v.literal('walk-in')),
+    serviceId: v.id('appointmentServices'), serviceName: v.string(), staffId: v.optional(v.id('appointmentStaff')), staffName: v.optional(v.string()),
+  }).index('by_appointment_kind', ['appointmentId', 'kind']).index('by_business_request', ['businessId', 'requestKey']).index('by_business_recorded', ['businessId', 'recordedAt']),
   media: defineTable({
     businessId: v.id('businesses'), storageId: v.id('_storage'), contentType: v.string(), size: v.number(),
   }).index('by_business', ['businessId']),

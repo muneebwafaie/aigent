@@ -9,11 +9,13 @@
  */
 
 import type * as analytics from "../analytics.js";
+import type * as appointmentAttendance from "../appointmentAttendance.js";
 import type * as appointmentAvailability from "../appointmentAvailability.js";
 import type * as appointmentChanges from "../appointmentChanges.js";
 import type * as appointmentConflicts from "../appointmentConflicts.js";
 import type * as appointmentLinks from "../appointmentLinks.js";
 import type * as appointmentManual from "../appointmentManual.js";
+import type * as appointmentPayments from "../appointmentPayments.js";
 import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
 import type * as assortmentImports from "../assortmentImports.js";
@@ -45,12 +47,15 @@ import type * as lib_mediaAccess from "../lib/mediaAccess.js";
 import type * as lib_onlineStock from "../lib/onlineStock.js";
 import type * as lib_onlineStockSchema from "../lib/onlineStockSchema.js";
 import type * as lib_orderDelivery from "../lib/orderDelivery.js";
+import type * as lib_orderLifecycle from "../lib/orderLifecycle.js";
+import type * as lib_orderRefundSchema from "../lib/orderRefundSchema.js";
 import type * as lib_orderSchema from "../lib/orderSchema.js";
 import type * as lib_productContent from "../lib/productContent.js";
 import type * as lib_siteContent from "../lib/siteContent.js";
 import type * as lib_siteTemplates from "../lib/siteTemplates.js";
 import type * as media from "../media.js";
 import type * as operators from "../operators.js";
+import type * as orderAdjustments from "../orderAdjustments.js";
 import type * as orderLinks from "../orderLinks.js";
 import type * as orders from "../orders.js";
 import type * as previewReview from "../previewReview.js";
@@ -67,11 +72,13 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
+  appointmentAttendance: typeof appointmentAttendance;
   appointmentAvailability: typeof appointmentAvailability;
   appointmentChanges: typeof appointmentChanges;
   appointmentConflicts: typeof appointmentConflicts;
   appointmentLinks: typeof appointmentLinks;
   appointmentManual: typeof appointmentManual;
+  appointmentPayments: typeof appointmentPayments;
   appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
   assortmentImports: typeof assortmentImports;
@@ -103,12 +110,15 @@ declare const fullApi: ApiFromModules<{
   "lib/onlineStock": typeof lib_onlineStock;
   "lib/onlineStockSchema": typeof lib_onlineStockSchema;
   "lib/orderDelivery": typeof lib_orderDelivery;
+  "lib/orderLifecycle": typeof lib_orderLifecycle;
+  "lib/orderRefundSchema": typeof lib_orderRefundSchema;
   "lib/orderSchema": typeof lib_orderSchema;
   "lib/productContent": typeof lib_productContent;
   "lib/siteContent": typeof lib_siteContent;
   "lib/siteTemplates": typeof lib_siteTemplates;
   media: typeof media;
   operators: typeof operators;
+  orderAdjustments: typeof orderAdjustments;
   orderLinks: typeof orderLinks;
   orders: typeof orders;
   previewReview: typeof previewReview;

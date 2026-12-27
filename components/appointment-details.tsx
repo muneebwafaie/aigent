@@ -13,8 +13,11 @@ export function appointmentTime(instant: number, timeZone: string) {
 export function appointmentLink(businessId: string, appointmentId: string, token: string) {
   return `/appointment#${new URLSearchParams({ businessId, appointmentId, token })}`;
 }
+export function attendanceLabel(status: AppointmentView['status']) {
+  return { confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', 'no-show': 'No-show' }[status];
+}
 export function AppointmentDetails({ appointment }: { appointment: AppointmentView }) {
-  return <dl><dt>Business</dt><dd>{appointment.businessName}</dd><dt>Service</dt><dd>{appointment.serviceName}</dd>
+  return <><p>Attendance: {attendanceLabel(appointment.status)}</p><dl><dt>Business</dt><dd>{appointment.businessName}</dd><dt>Service</dt><dd>{appointment.serviceName}</dd>
     {appointment.staffName && <><dt>Staff</dt><dd>{appointment.staffName}</dd></>}
     {appointment.serviceDescription && <><dt>Service details</dt><dd>{appointment.serviceDescription}</dd></>}
     <dt>Duration and price</dt><dd>{servicePrice(appointment.durationMinutes, appointment.pricePaise)}</dd>
@@ -22,5 +25,5 @@ export function AppointmentDetails({ appointment }: { appointment: AppointmentVi
     <dt>Service ends</dt><dd>{appointmentTime(appointment.serviceEndsAt, appointment.timeZone)}</dd>
     <dt>Time zone</dt><dd>{appointment.timeZone}</dd><dt>Visitor</dt><dd>{appointment.visitorName ?? 'Not provided'}</dd><dt>Phone</dt><dd>{appointment.phone ?? 'Not provided'}</dd>
     {appointment.businessContact && <><dt>Contact the business</dt><dd>{appointment.businessContact}</dd></>}
-  </dl>;
+  </dl></>;
 }

@@ -172,7 +172,7 @@ test('staff edits and removal preserve confirmed resource snapshots, protected i
   const settings = page.getByRole('region', { name: 'Appointment settings', exact: true });
   await settings.getByLabel('Scheduling model').selectOption('capacity');
   await settings.getByRole('button', { name: 'Save appointment settings', exact: true }).click();
-  await visible(settings.getByText(/Scheduling model cannot change while confirmed appointments/));
+  await visible(settings.getByText(/Scheduling model cannot change while appointments/));
   const records = page.getByRole('article', { name: 'Appointment for Preserved visitor', exact: true });
   await visible(records.getByText('Original Asha', { exact: true }));
   await visible(records.getByText(/After-buffer: 10 minutes/));

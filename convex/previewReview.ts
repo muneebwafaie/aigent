@@ -16,9 +16,11 @@ export const cleanSmokeBusiness = internalMutation({
     const products = await ctx.db.query('products').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const orders = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const orderSettings = await ctx.db.query('orderSettings').withIndex('by_business', q => q.eq('businessId', businessId)).first();
+    const orderRefunds = await ctx.db.query('orderRefunds').withIndex('by_business_recorded', q => q.eq('businessId', businessId)).first();
     const orderReceipts = await ctx.db.query('orderReceipts').withIndex('by_business_operation', q => q.eq('businessId', businessId)).first();
     const deliveryQuotes = await ctx.db.query('orderDeliveryQuotes').withIndex('by_business_operation', q => q.eq('businessId', businessId)).first();
     const deliveryAgreements = await ctx.db.query('orderDeliveryAgreements').withIndex('by_business', q => q.eq('businessId', businessId)).first();
+    const appointmentMoney = await ctx.db.query('appointmentMoney').withIndex('by_business_recorded', q => q.eq('businessId', businessId)).first();
     const appointments = await ctx.db.query('appointments').withIndex('by_business_start', q => q.eq('businessId', businessId)).first();
     const staff = await ctx.db.query('appointmentStaff').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const services = await ctx.db.query('appointmentServices').withIndex('by_business', q => q.eq('businessId', businessId)).first();
@@ -34,7 +36,7 @@ export const cleanSmokeBusiness = internalMutation({
     const submissions = await ctx.db.query('inquirySubmissions').withIndex('by_business_form', q => q.eq('businessId', businessId)).first();
     const analytics = await ctx.db.query('analyticsDays').withIndex('by_business_day', q => q.eq('businessId', businessId)).first();
     const analyticsSettings = await ctx.db.query('analyticsSettings').withIndex('by_business', q => q.eq('businessId', businessId)).first();
-    if (deliveryQuotes || deliveryAgreements || analyticsSettings || analytics || orders || orderSettings || orderReceipts || customers || products || staff || appointments || services || appointmentSettings || availability || media || imports || importKeys || assortment || assortmentProducts || assortmentVariants || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
+    if (deliveryQuotes || deliveryAgreements || analyticsSettings || analytics || orderRefunds || orders || orderSettings || orderReceipts || customers || products || staff || appointmentMoney || appointments || services || appointmentSettings || availability || media || imports || importKeys || assortment || assortmentProducts || assortmentVariants || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
     for (const table of ['websites', 'hostnames', 'capabilitySetups'] as const) {
       for (const row of await ctx.db.query(table).withIndex('by_business', q => q.eq('businessId', businessId)).collect()) await ctx.db.delete(row._id);
     }

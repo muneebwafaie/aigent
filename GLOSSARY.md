@@ -36,6 +36,15 @@ How the customer paid, such as cash, UPI or card. The same payment method can oc
 **External receipt**:
 An immutable owner record of money received outside the platform. Basic order receipts record the full accepted total in integer INR paise, with the payment method separate from the original transaction source. Recording a receipt changes neither fulfillment nor stock.
 
+**External refund**:
+An immutable owner record of approved money returned outside the platform, backed by an original external receipt. Gross collection stays intact; refunded and net collected amounts are shown separately. Approval or recording never releases or restocks merchandise.
+
+**Order cancellation request**:
+A shopper request through a scoped private link for the owner to confirm or decline. A confirmed cancellation releases accepted, unfulfilled commitments without adding online allocation; fulfilled merchandise requires a separate explicit sellable return restock.
+
+**Merchandise return**:
+An owner-approved return of previously fulfilled merchandise. Approval and refund recording do not restore online allocation. Only an explicit owner restock of received sellable units adds allocation.
+
 **Order fulfillment**:
 The owner's explicit confirmation that all accepted merchandise has been handed over. It consumes the saved quantities from both total online allocation and committed stock atomically; it does not record payment or make sold units available again.
 
@@ -79,7 +88,16 @@ The retailer's explicit approval of an exceptional delivery address with a propo
 The shared record of merchandise requested or purchased, shopper details, delivery arrangements, and total. WhatsApp communication and gateway payment relate to this record; order status and payment status are separate.
 
 **Appointment**:
-A reservation of staff time or slot capacity for one visitor receiving one listed service of a business-controlled duration. Free bookings confirm immediately without phone verification; paid bookings confirm after successful payment against a temporary hold. Salons are the reference customer, not a restriction on this model.
+A reservation of staff time or slot capacity for one visitor receiving one listed service of a business-controlled duration. Basic bookings confirm immediately without prepayment or phone verification; a priced service can be paid externally and recorded separately. Higher-tier prepaid bookings confirm after successful payment against a temporary hold. Salons are the reference customer, not a restriction on this model.
+
+**Appointment attendance**:
+The confirmed, completed, cancelled or no-show outcome of an appointment, independent of payment. Completed and no-show records retain any remaining protected after-buffer; cancellation releases protection.
+
+**External appointment receipt**:
+An owner's record of money already collected outside the platform for an appointment's full saved INR price, with its payment method independent of transaction source.
+
+**External appointment refund**:
+An explicit owner-approved record of the full receipt amount already returned outside the platform. It is separate from cancellation and retains the original receipt for reporting.
 
 **Staff-based scheduling**:
 An appointment model in which availability is based on a particular eligible staff member's calendar. The visitor can choose a staff member or any available staff member.

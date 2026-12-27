@@ -26,7 +26,7 @@ function PrivateView() {
   const booking = useQuery(api.appointments.privateView, access ?? 'skip');
   if (!access || booking === undefined) return <p role="status">Loading your appointment…</p>;
   if (!booking) return <Unavailable />;
-  return <><h1>{booking.status === 'confirmed' ? 'Your confirmed appointment' : booking.status === 'cancelled' ? 'Appointment cancelled' : 'Your appointment'}</h1><AppointmentDetails appointment={booking} /><VisitorAppointmentChanges access={access} booking={booking} /><p>Keep this link private. Anyone with it can view and manage this appointment before the visitor cutoff.</p></>;
+  return <><h1>{booking.status === 'confirmed' ? 'Your confirmed appointment' : booking.status === 'cancelled' ? 'Appointment cancelled' : `Your ${booking.status} appointment`}</h1><AppointmentDetails appointment={booking} /><VisitorAppointmentChanges access={access} booking={booking} /><p>Keep this link private. Anyone with it can view and manage this appointment before the visitor cutoff.</p></>;
 }
 class PrivateError extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

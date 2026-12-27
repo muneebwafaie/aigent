@@ -69,7 +69,7 @@ function SavedRequest({ businessId, saved, startNew }: { businessId: Id<'busines
   if (order === undefined) return <p role="status">Loading your saved request…</p>;
   if (!order) return <section className="card pickup-cart"><h2>Saved request link unavailable</h2><p>The retailer may have revoked or replaced this link. Contact them for a replacement; the saved request remains with the retailer.</p><button onClick={startNew}>Start another request</button></section>;
   return <section className="card pickup-cart" aria-label="Pickup request confirmation"><h2>{order.delivery ? 'Delivery request saved' : 'Pickup request saved'}</h2><OrderDetails order={order} />
-    <p>Save your private order link. Anyone with the link can view this request and agree its current delivery quote. Keep it private; contact the retailer if you lose it or need other changes.</p>
+    <p>Save your private order link. Anyone with the link can view this request, request cancellation and agree its current delivery quote. Keep it private; contact the retailer if you lose it or need other changes.</p>
     <div className="actions"><a href={orderLink(businessId, saved.orderId, saved.token)}>Save your private order link</a><a className="button" href={whatsappHandoff(order)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Continue to WhatsApp</a></div>
     <p>Your request is already saved. Opening WhatsApp prepares a message for you to send. It does not accept the request or record payment.</p><button className="secondary" onClick={startNew}>Start another request</button></section>;
 }
