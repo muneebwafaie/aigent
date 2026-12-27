@@ -8,13 +8,36 @@ import { capabilitySetup, publishCapabilityDraft } from './lib/capabilitySetup';
 import { noCapabilities } from './lib/capabilities';
 import { publishFormDrafts } from './lib/inquiryPublication';
 import { siteTemplate, templatePublicationAllowed } from './lib/siteTemplates';
+import type { Id } from './_generated/dataModel';
 
 const reservedLabels = new Set(['dashboard', 'login', 'sign-in', 'sign-up', 'auth', 'admin', 'app', 'www', 'api']);
 
 function platformSuffix() {
   const suffix = normalizeHostname(env.PLATFORM_HOSTNAME_SUFFIX);
-  if (!suffix || env.PLATFORM_HOSTNAME_SUFFIX.includes(':')) throw new ConvexError('The platform hostname suffix is not configured correctly.');
+  if (!suffix || env.PLATFORM_HOSTNAME_SUFFIX.includes(':') || suffix === 'vercel.app' || suffix.endsWith('.vercel.app')) throw new ConvexError('The platform hostname suffix is not configured correctly.');
   return suffix;
+}
+
+// Operator-configured fixed aliases are for this isolated review backend only.
+// They grant public hostname routing, never membership or owner login authority.
+function previewAliases(ctx: QueryCtx): { hostname: string; businessId: Id<'businesses'> }[] {
+  if (!env.AIGENT_PREVIEW_TEST_ALIASES || env.AIGENT_ASSIGNED_PREVIEW !== '1' ||
+    env.CONVEX_CLOUD_URL !== 'https://strong-orca-807.convex.cloud' ||
+    env.PLATFORM_HOSTNAME_SUFFIX !== 'preview-storefront.invalid') return [];
+  const invalid = () => new ConvexError('The preview test hostname configuration is invalid.');
+  let entries: unknown;
+  try { entries = JSON.parse(env.AIGENT_PREVIEW_TEST_ALIASES); } catch { throw invalid(); }
+  if (!Array.isArray(entries) || entries.length !== 2) throw invalid();
+  const aliases: { hostname: string; businessId: Id<'businesses'> }[] = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object' || typeof entry.hostname !== 'string' || typeof entry.businessId !== 'string' ||
+      !/^aigent-test6-[ab]-[a-z0-9]{6,12}\.vercel\.app$/.test(entry.hostname) ||
+      entry.hostname === normalizeHostname(env.OWNER_HOSTNAME)) throw invalid();
+    const businessId = ctx.db.normalizeId('businesses', entry.businessId);
+    if (!businessId || aliases.some(alias => alias.hostname === entry.hostname || alias.businessId === businessId)) throw invalid();
+    aliases.push({ hostname: entry.hostname, businessId });
+  }
+  return aliases;
 }
 
 function isReserved(hostname: string) {
@@ -23,10 +46,16 @@ function isReserved(hostname: string) {
     Array.from(reservedLabels).some(label => hostname === `${label}.${suffix}`);
 }
 
+function allowedHostname(ctx: QueryCtx, hostname: string, businessId: Id<'businesses'>) {
+  const suffix = platformSuffix();
+  const label = hostname.endsWith(`.${suffix}`) ? hostname.slice(0, -(suffix.length + 1)) : '';
+  return (!!label && !label.includes('.')) || previewAliases(ctx).some(alias => alias.hostname === hostname && alias.businessId === businessId);
+}
+
 export async function registeredSite(ctx: QueryCtx, hostname: string) {
   if (isReserved(hostname)) return null;
   const entry = await ctx.db.query('hostnames').withIndex('by_hostname', q => q.eq('hostname', hostname)).unique();
-  if (!entry) return null;
+  if (!entry || !allowedHostname(ctx, hostname, entry.businessId)) return null;
   const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', entry.businessId)).unique();
   if (!website?.published) return null;
   // Explicit public projection: draft, owner membership and business metadata stay private.
@@ -43,6 +72,7 @@ export const getDraft = query({
     return {
       draft: website?.draft ?? { title: business.name, description: '', contact: '' },
       saved: !!website, hostname: address?.hostname ?? null, suffix: platformSuffix(),
+      assignedPreviewHostname: previewAliases(ctx).find(alias => alias.businessId === businessId)?.hostname ?? null,
       publishedAt: website?.publishedAt ?? null, mediaBase: env.CONVEX_SITE_URL,
       templateEligible: templatePublicationAllowed(website?.draft.design?.templateId, business.tier),
     };
@@ -57,8 +87,7 @@ export const saveHostname = mutation({
     if (!hostname) throw new ConvexError('Enter a valid website hostname, without a URL or path.');
     if (isReserved(hostname)) throw new ConvexError('This hostname is reserved for the platform.');
     const suffix = platformSuffix();
-    const label = hostname.endsWith(`.${suffix}`) ? hostname.slice(0, -(suffix.length + 1)) : '';
-    if (!label || label.includes('.')) throw new ConvexError(`Choose one platform subdomain, such as your-business.${suffix}.`);
+    if (!allowedHostname(ctx, hostname, businessId)) throw new ConvexError(`Choose one platform subdomain, such as your-business.${suffix}, or this business's assigned test hostname.`);
     // Both lookups and the write are one serializable mutation. Competing claims cannot win twice.
     const taken = await ctx.db.query('hostnames').withIndex('by_hostname', q => q.eq('hostname', hostname)).unique();
     if (taken && taken.businessId !== businessId) throw new ConvexError('This website address is already in use. Choose another.');
@@ -76,6 +105,7 @@ export const publish = mutation({
     const website = await ctx.db.query('websites').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     const address = await ctx.db.query('hostnames').withIndex('by_business', q => q.eq('businessId', businessId)).unique();
     if (!website || !address) throw new ConvexError('Save a website address and draft before publishing.');
+    if (isReserved(address.hostname) || !allowedHostname(ctx, address.hostname, businessId)) throw new ConvexError('Save an allowed website hostname before publishing.');
     if (!templatePublicationAllowed(website.draft.design?.templateId, business.tier)) {
       throw new ConvexError(`${siteTemplate(website.draft.design?.templateId).name} is not included with Basic. Choose an included template to publish.`);
     }

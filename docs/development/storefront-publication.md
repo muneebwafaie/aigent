@@ -15,6 +15,8 @@ Set Next.js `OWNER_ORIGIN=http://localhost:3000` (the development default). Open
 
 For a future hosted environment, configure Convex `PLATFORM_HOSTNAME_SUFFIX` to the platform's shop hostname suffix and `OWNER_HOSTNAME` to the hostname in Next.js `OWNER_ORIGIN`. Use the approved platform-controlled HTTPS origin, domain and DNS arrangement. These settings select platform subdomains only; no browser endpoint connects a custom domain.
 
+For the authorized isolated hosted #6 review, two fixed free Vercel aliases are prepared as exact business-bound exceptions; unassigned businesses retain the `.invalid` fallback. Their deployment/ownership guards, limitations and verification steps are in [hosted preview](hosted-preview.md#fixed-free-aliases-for-6-review). Never configure `vercel.app` as the platform suffix or add public aliases to owner auth origins.
+
 ## Address and publication boundaries
 
 The hostname registry stores normalized DNS hostnames mapped to stable business IDs. It does not derive business IDs from subdomain labels. Case, a final DNS dot and numeric request ports normalize to the same registry key. Address claims require one ASCII DNS label beneath the configured suffix. The suffix itself, configured owner hostname, and platform labels including `dashboard` and `login` are reserved. The indexed lookup and claim occur in one serializable Convex mutation, including when two owners race for the same address.

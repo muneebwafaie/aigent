@@ -3,16 +3,18 @@ import { promisify, parseEnv } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createClerkClient } from '@clerk/backend';
+import { assertPreviewTarget } from './preview-target.mjs';
 
 export const root = resolve(import.meta.dirname, '..');
 export const manifest = JSON.parse(await readFile(resolve(root, 'deployment/preview.json'), 'utf8'));
+assertPreviewTarget(manifest);
 export const exec = promisify(execFile);
 export const convexCli = resolve(root, 'node_modules/convex/bin/main.js');
 export const vercelCli = process.env.AIGENT_VERCEL_CLI;
 export const safeEnv = { ...process.env };
 // No inherited deployment selector, production credential, or agent registration.
 for (const key of Object.keys(safeEnv)) {
-  if (/^(CONVEX_|CLERK_|NEXT_PUBLIC_CLERK_|VERCEL_|OWNER_ORIGIN$)/.test(key)) delete safeEnv[key];
+  if (/^(CONVEX_|CLERK_|NEXT_PUBLIC_CLERK_|VERCEL_|OWNER_ORIGIN$|OWNER_HOSTNAME$|PLATFORM_HOSTNAME_SUFFIX$|AIGENT_ASSIGNED_PREVIEW$|AIGENT_PREVIEW_TEST_ALIASES$)/.test(key)) delete safeEnv[key];
 }
 export async function command(bin, args, options = {}) {
   try { return await exec(bin, args, { cwd: root, env: safeEnv, maxBuffer: 8 * 1024 * 1024, timeout: 180000, ...options }); }
@@ -24,7 +26,7 @@ export async function vercel(args, options = {}) {
 }
 export async function vercelJson(endpoint, body, method = body ? 'POST' : 'GET') {
   if (!vercelCli) throw new Error('Set AIGENT_VERCEL_CLI to the authenticated CLI entrypoint.');
-  const args = [vercelCli, 'api', endpoint, '--scope', manifest.vercel.scope, '--raw'];
+  const args = [vercelCli, 'api', `${endpoint}${endpoint.includes('?') ? '&' : '?'}teamId=${manifest.vercel.orgId}`, '--scope', manifest.vercel.scope, '--raw'];
   if (body) args.push('--method', method, '--input', '-');
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, args, { cwd: root, env: safeEnv, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -35,12 +37,34 @@ export async function vercelJson(endpoint, body, method = body ? 'POST' : 'GET')
     child.once('exit', code => {
       if (code !== 0) {
         const status = /\((\d{3})\)/.exec(errorOutput)?.[1];
-        return reject(new Error(`Vercel API operation failed${status ? ` (HTTP ${status})` : ''}; inspect the isolated project. Provider output was withheld.`));
+        const error = new Error(`Vercel API operation failed${status ? ` (HTTP ${status})` : ''}; inspect the isolated project. Provider output was withheld.`);
+        error.status = status ? Number(status) : undefined;
+        return reject(error);
       }
       try { resolve(JSON.parse(output)); } catch { reject(new Error('Unexpected Vercel metadata response.')); }
     });
     child.stdin.end(body ? JSON.stringify(body) : '');
   });
+}
+
+export function assertPreviewDeployment(deployment, { ready = false } = {}) {
+  if (deployment.projectId !== manifest.vercel.projectId || deployment.ownerId !== manifest.vercel.orgId ||
+    ![null, 'preview'].includes(deployment.target) || (ready && deployment.readyState !== 'READY')) {
+    throw new Error('Expected the pinned account/project and a nonproduction preview deployment' + (ready ? ' in READY state.' : '.'));
+  }
+}
+
+// A 404 in our scope is only an absence, never proof a foreign alias is free.
+// Assignment may still conflict; fail without deleting or taking over anything.
+export async function inspectTestAlias(hostname) {
+  let alias;
+  try { alias = await vercelJson(`/v4/aliases/${hostname}`); }
+  catch (error) { if (error.status === 404) return null; throw error; }
+  const deploymentId = alias.deployment?.id;
+  if (alias.alias !== hostname || !deploymentId || alias.redirect || alias.projectId !== manifest.vercel.projectId) throw new Error(`Refusing unverified or foreign alias ${hostname}.`);
+  const deployment = await vercelJson(`/v13/deployments/${deploymentId}`);
+  assertPreviewDeployment(deployment);
+  return { uid: alias.uid, deploymentId };
 }
 export async function credentials() {
   const { stdout } = await command('npx', ['--yes', 'clerk@latest', 'env', 'pull', '--app', manifest.clerk.applicationId, '--instance', manifest.clerk.instanceId, '--print']);

@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { assertPreviewTarget } from './preview-target.mjs';
 
 try {
   const target = JSON.parse(await readFile(new URL('../deployment/preview.json', import.meta.url), 'utf8'));
+  assertPreviewTarget(target);
   const env = process.env;
   const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
   requireValue(env.VERCEL_ENV === 'preview' && env.AIGENT_ASSIGNED_PREVIEW === '1', 'This configuration builds only the isolated Vercel preview.');
