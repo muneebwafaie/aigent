@@ -8,6 +8,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 
 type Reference = { businessId: Id<'businesses'>; productId: Id<'products'>; variantId: Id<'productVariants'> };
+const movementReasons = { accepted_sale: 'Accepted sale' };
 const reasons = { opening: 'Opening allocation', restock: 'Restock', damage: 'Damage', correction: 'Correction' };
 
 export function OnlineStock({ businessId, productId }: Omit<Reference, 'variantId'>) {
@@ -91,7 +92,7 @@ function MovementHistory({ reference }: { reference: Reference }) {
   const { results, status, loadMore } = usePaginatedQuery(api.stock.history, reference, { initialNumItems: 20 });
   return <><h3>Stock movement history</h3><p>Newest first. Times use your device timezone.</p>
     <ol aria-label="Stock movement history">{results.map(m => <li key={m.id}>
-      <strong>{reasons[m.reason]}</strong> · <time dateTime={new Date(m.occurredAt).toISOString()}>{new Date(m.occurredAt).toLocaleString()}</time>
+      <strong>{({ ...reasons, ...movementReasons })[m.reason]}</strong> · <time dateTime={new Date(m.occurredAt).toISOString()}>{new Date(m.occurredAt).toLocaleString()}</time>
       <p>Quantity {m.quantity} · Allocation {m.allocatedBefore} → {m.allocatedAfter} · Committed {m.committedBefore} → {m.committedAfter} · Available {m.availableQuantity}</p>
       {m.note && <p>{m.note}</p>}
     </li>)}</ol>
