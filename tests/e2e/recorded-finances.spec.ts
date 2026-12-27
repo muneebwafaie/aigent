@@ -35,7 +35,7 @@ test('owner reconciles source and external method filters without assigning unpa
   const receipt = { businessId: shop.businessId, appointmentId: phone, requestKey: 'phone-upi-receipt', amountPaise: 45001, method: 'upi' as const, note: 'Private payment note must not enter report' };
   const ids = await Promise.all([shop.client.mutation(api.appointmentPayments.recordReceipt, receipt), shop.client.mutation(api.appointmentPayments.recordReceipt, receipt)]);
   expect(ids[0]).toBe(ids[1]);
-  await shop.client.mutation(api.appointmentPayments.recordReceipt, { ...receipt, appointmentId: walkIn, requestKey: 'walk-in-cash-receipt', method: 'cash' });
+  await shop.client.mutation(api.appointmentPayments.recordReceipt, { ...receipt, appointmentId: walkIn, requestKey: 'walk-in-upi-receipt', method: 'upi' });
   await page.goto(`/dashboard/${shop.businessId}`);
   await page.getByRole('link', { name: 'Recorded finances', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Recorded finances', exact: true })).toBeVisible();
@@ -53,6 +53,11 @@ test('owner reconciles source and external method filters without assigning unpa
   await expect(page.getByLabel('Recorded value', { exact: true })).toHaveText('Not attributed by method');
   await expect(page.getByLabel('Outstanding', { exact: true })).toHaveText('Not attributed by method');
   await expect(page.getByLabel('Gross collected', { exact: true })).toHaveText('₹450.01');
+  await page.getByLabel('Transaction source', { exact: true }).selectOption('walk-in');
+  await expect(page.getByLabel('Gross collected', { exact: true })).toHaveText('₹450.01');
+  await expect(page.getByText('Selected source covers recorded appointments only. In-store merchandise sales are unavailable.', { exact: true })).toBeVisible();
+  await page.getByLabel('Payment method', { exact: true }).selectOption('cash');
+  await expect(page.getByLabel('Gross collected', { exact: true })).toHaveText('₹0.00');
   const result = await shop.client.query(report, args(shop.businessId));
   expect(result).toMatchObject({ complete: true, ordersVisible: false, appointmentsVisible: true, totals: { valuePaise: 180004, collectedPaise: 90002, outstandingPaise: 45001, refundedPaise: 0, netPaise: 90002 } });
   expect(JSON.stringify(result)).not.toMatch(/Private payment|token|phone-upi|visitorName|9876543210/);
@@ -178,6 +183,9 @@ test('recorded finances independently denies anonymous, foreign, outsider and re
     await page.goto(`/dashboard/${a.businessId}/finances`);
     await page.getByLabel('Through date (UTC)', { exact: true }).fill('2030-01-08');
     await expect(page.getByLabel('Gross collected', { exact: true })).toHaveText('₹450.01');
+    await page.goto(`/sign-in?returnTo=${encodeURIComponent(`/dashboard/${a.businessId}/finances`)}&redirect_url=https%3A%2F%2Fexample.org%2Foutside`);
+    await expect(page).toHaveURL(`/dashboard/${a.businessId}/finances`);
+    await expect(page.getByRole('heading', { name: 'Recorded finances', exact: true })).toBeVisible();
     const anonymousPage = await anonymousContext.newPage();
     await anonymousPage.goto(`http://localhost:3000/dashboard/${a.businessId}/finances`);
     await expect(anonymousPage).toHaveURL(`/sign-in?returnTo=${encodeURIComponent(`/dashboard/${a.businessId}/finances`)}`);
