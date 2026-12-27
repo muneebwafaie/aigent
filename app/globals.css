@@ -95,3 +95,7 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .analytics-days meter { width:100%; }
 .order-receipt { min-width:0; overflow-wrap:anywhere; }
 .order-receipt input, .order-receipt textarea { min-width:0; }
+
+.finance-amounts { margin: 1.25rem 0; }
+.finance-amounts dt { margin-top: 1rem; color: var(--muted); }
+.finance-amounts dd { margin: .25rem 0 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

@@ -58,6 +58,7 @@ import type * as orderLinks from "../orderLinks.js";
 import type * as orders from "../orders.js";
 import type * as previewReview from "../previewReview.js";
 import type * as products from "../products.js";
+import type * as recordedFinances from "../recordedFinances.js";
 import type * as sites from "../sites.js";
 import type * as stock from "../stock.js";
 import type * as workspaces from "../workspaces.js";
@@ -119,6 +120,7 @@ declare const fullApi: ApiFromModules<{
   orders: typeof orders;
   previewReview: typeof previewReview;
   products: typeof products;
+  recordedFinances: typeof recordedFinances;
   sites: typeof sites;
   stock: typeof stock;
   workspaces: typeof workspaces;
