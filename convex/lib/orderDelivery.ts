@@ -15,7 +15,7 @@ export const orderDeliveryQuotes = defineTable({
   businessId: v.id('businesses'), orderId: v.id('orders'), expectedQuoteId: v.union(v.id('orderDeliveryQuotes'), v.null()),
   feePaise: v.number(), subtotalPaise: v.number(), totalPaise: v.number(), currency: v.literal('INR'), reason: v.string(),
   quotedBy: v.id('identities'), quotedAt: v.number(), operationId: v.string(),
-}).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']);
+}).index('by_business', ['businessId']).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']);
 export const orderDeliveryAgreements = defineTable({
   businessId: v.id('businesses'), orderId: v.id('orders'), quoteId: v.id('orderDeliveryQuotes'),
   agreedAt: v.number(), via: v.literal('private_link'),

@@ -19,6 +19,7 @@ import type * as appointmentPayments from "../appointmentPayments.js";
 import type * as appointmentStaff from "../appointmentStaff.js";
 import type * as appointments from "../appointments.js";
 import type * as assortmentImports from "../assortmentImports.js";
+import type * as businessActivity from "../businessActivity.js";
 import type * as capabilities from "../capabilities.js";
 import type * as customerHistory from "../customerHistory.js";
 import type * as customerImports from "../customerImports.js";
@@ -85,6 +86,7 @@ declare const fullApi: ApiFromModules<{
   appointmentStaff: typeof appointmentStaff;
   appointments: typeof appointments;
   assortmentImports: typeof assortmentImports;
+  businessActivity: typeof businessActivity;
   capabilities: typeof capabilities;
   customerHistory: typeof customerHistory;
   customerImports: typeof customerImports;

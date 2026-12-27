@@ -148,13 +148,24 @@ export const reserve = internalMutation({
       businessName: context.title, businessContact: context.contact, ...snapshot, visitorName, phone, tokenHash });
   },
 });
+function ownerBookingView(booking: Doc<'appointments'>) {
+  return { ...visitorDetails(booking), source: booking.source,
+    attendanceRecordedAt: booking.attendanceRecordedAt, attendanceRecordedBy: booking.attendanceRecordedBy,
+    afterBufferMinutes: booking.afterBufferMinutes, protectedEndsAt: booking.protectedEndsAt, hasPrivateLink: !!booking.tokenHash };
+}
+export const ownerGet = query({
+  args: { businessId: v.id('businesses'), appointmentId: v.id('appointments') },
+  handler: async (ctx, { businessId, appointmentId }) => {
+    await requireOwner(ctx, businessId);
+    return ownerBookingView(await ownedAppointment(ctx, businessId, appointmentId));
+  },
+});
 export const ownerList = query({
   args: { businessId: v.id('businesses'), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { businessId, paginationOpts }) => {
     await requireOwner(ctx, businessId);
     const result = await ctx.db.query('appointments').withIndex('by_business_start', q => q.eq('businessId', businessId)).order('desc').paginate(paginationOpts);
-    return { ...result, page: result.page.map(booking => ({ ...visitorDetails(booking), source: booking.source,
-      attendanceRecordedAt: booking.attendanceRecordedAt, attendanceRecordedBy: booking.attendanceRecordedBy, afterBufferMinutes: booking.afterBufferMinutes, protectedEndsAt: booking.protectedEndsAt, hasPrivateLink: !!booking.tokenHash })) };
+    return { ...result, page: result.page.map(ownerBookingView) };
   },
 });
 export const privateView = query({

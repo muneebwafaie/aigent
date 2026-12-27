@@ -18,6 +18,15 @@ export const variants = query({
     })) };
   },
 });
+// The exact owner destination can identify its variant without scanning a list.
+export const describe = query({
+  args: reference,
+  handler: async (ctx, args) => {
+    await requireOwner(ctx, args.businessId);
+    const { product, variant } = await ownedStockVariant(ctx, args);
+    return { productName: product.published?.name ?? product.draft.name, size: variant.size, color: variant.color };
+  },
+});
 export const get = query({
   args: reference,
   handler: async (ctx, args) => {

@@ -29,7 +29,7 @@ export function OnlineStock({ businessId, productId }: Omit<Reference, 'variantI
   </section>;
 }
 
-function VariantStock(reference: Reference) {
+export function VariantStock(reference: Reference) {
   const balance = useQuery(api.stock.get, reference);
   if (!balance) return <p>Loading online allocation…</p>;
   return <>

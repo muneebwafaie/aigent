@@ -16,7 +16,7 @@ async function ownedBooking(ctx: QueryCtx, businessId: Id<'businesses'>, appoint
   if (!booking || booking.businessId !== businessId) throw new ConvexError('Appointment unavailable in this business.');
   return booking;
 }
-async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmentId: Id<'appointments'>, now: number) {
+export async function reviewFor(ctx: QueryCtx, businessId: Id<'businesses'>, appointmentId: Id<'appointments'>, now: number) {
   const business = await requireOwner(ctx, businessId);
   const booking = await ownedBooking(ctx, businessId, appointmentId);
   const settings = await settingsFor(ctx, businessId);

@@ -6,7 +6,7 @@ import { ConvexError } from 'convex/values';
 import { api } from '@/convex/_generated/api';
 import type { Id, Doc } from '@/convex/_generated/dataModel';
 import type { ServiceDetails } from '@/convex/lib/appointmentRules';
-import { OwnerAppointmentChanges } from './appointment-changes';
+import { OwnerAppointmentChanges, AppointmentChangeHistory } from './appointment-changes';
 import { appointmentLink, appointmentTime, attendanceLabel, AppointmentDetails } from './appointment-details';
 import { AppointmentConflictReview } from './appointment-conflicts';
 import { AppointmentAvailability } from './appointment-availability';
@@ -116,7 +116,7 @@ function OwnerAppointments({ businessId }: { businessId: Id<'businesses'> }) {
   </section>;
 }
 type OwnerBooking = ReturnType<typeof usePaginatedQuery<typeof api.appointments.ownerList>>['results'][number];
-function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'>; booking: OwnerBooking }) {
+export function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'>; booking: OwnerBooking }) {
   const revoke = useMutation(api.appointments.revokeLink); const reissue = useAction(api.appointmentLinks.reissue);
   const [link, setLink] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   async function manage(replace: boolean) {
@@ -128,7 +128,7 @@ function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'
   }
   return <article className="card" aria-label={`Appointment for ${booking.visitorName ?? 'Unnamed visitor'}`}><AppointmentDetails appointment={booking} />
     <p>Status: {attendanceLabel(booking.status)}</p>
-    <OwnerAppointmentChanges businessId={businessId} booking={booking} />
+    <OwnerAppointmentChanges businessId={businessId} booking={booking} /><AppointmentChangeHistory businessId={businessId} appointmentId={booking.appointmentId} timeZone={booking.timeZone} />
     <AppointmentAttendance businessId={businessId} booking={booking} />
     <p>Source: {booking.source} · After-buffer: {booking.afterBufferMinutes} minutes · {booking.status === 'cancelled' ? 'Released interval; former protected end' : 'Protected until'} {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
     <AppointmentConflictReview businessId={businessId} appointmentId={booking.appointmentId} />
