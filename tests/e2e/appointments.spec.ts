@@ -1,5 +1,5 @@
 import { count, value, visible, privateHref } from './private-assertions';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { signIn, directClient, provisionCapabilityBusiness, ownerAccess } from './support';
 import { api } from '../../convex/_generated/api';
@@ -131,8 +131,8 @@ test('mixed services consume one shared pool throughout service and buffer, with
     book(visitor, short, '2030-01-08', '10:10', 'Race visitor one'),
     book(another, short, '2030-01-08', '10:30', 'Race visitor two'),
   ]);
-  expect(race.filter(result => result.status === 'fulfilled')).toHaveLength(1);
-  expect(race.filter(result => result.status === 'rejected')).toHaveLength(1);
+  expect(race.filter(result => result.status === 'fulfilled').length).toBe(1);
+  expect(race.filter(result => result.status === 'rejected').length).toBe(1);
   const loser = race.find(result => result.status === 'rejected');
   if (loser?.status === 'rejected') expect(String(loser.reason)).toMatch(/no longer available/);
   const committed = (await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page;
@@ -847,4 +847,499 @@ test.describe('Owner deliberately keeps confirmed commitments', () => {
     expect(history.page[0]).toMatchObject({ resourceBlocks: [{ start: instant('2030-01-07', '11:30'), end: instant('2030-01-07', '12:10') }], retainedInterval: { startsAt: instant('2030-01-07', '11:00'), protectedEndsAt: instant('2030-01-07', '11:40') } });
   });
 
+});
+
+test('private cancellation strictly precedes the configured cutoff, releases protection once and gives owners an exception path', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const owner = await prepare(page, 'appointment-changes.localhost');
+  await configured(owner, { capacity: 3, minimumNoticeMinutes: 0 });
+  const settings = page.getByRole('region', { name: 'Appointment settings', exact: true });
+  await settings.getByLabel('Visitor change cutoff (minutes)').fill('60');
+  await settings.getByRole('button', { name: 'Save appointment settings', exact: true }).click();
+  await visible(settings.getByText('Appointment settings saved.', { exact: true }));
+  const serviceId = await publishedService(owner, 'Changeable service', 30, 10);
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const context = { businessId: owner.businessId, hostname: 'appointment-changes.localhost' };
+  const book = (time: string, visitorName: string) => anonymous.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: instant('2030-01-07', time), visitorName, phone: '9876543210' });
+  const before = await book('10:10', 'Before cutoff');
+  const at = await book('10:00', 'At cutoff');
+  const after = await book('09:50', 'After cutoff');
+  const visitorContext = await browser.newContext();
+  try {
+    const visitor = await visitorContext.newPage();
+    await visitor.clock.setFixedTime(now);
+    const visit = (access: typeof before) => openPrivate(visitor, `http://localhost:3000/appointment#${new URLSearchParams({ businessId: owner.businessId, ...access })}`);
+    await visit(before);
+    await visitor.getByRole('button', { name: 'Cancel appointment', exact: true }).click();
+    await visible(visitor.getByRole('heading', { name: 'Appointment cancelled', exact: true }));
+    await reloadPrivate(visitor);
+    await visible(visitor.getByRole('heading', { name: 'Appointment cancelled', exact: true }));
+    for (const access of [at, after]) {
+      await visit(access);
+      await visible(visitor.getByText('The visitor change cutoff has passed. Contact the business to cancel or reschedule.', { exact: true }));
+      await visible(visitor.getByText('Call 9876543210', { exact: true }));
+      await count(visitor.getByRole('button', { name: 'Cancel appointment', exact: true }), 0);
+      await expect(anonymous.mutation(api.appointmentChanges.cancel, { businessId: owner.businessId, ...access, expectedVersion: 0 })).rejects.toThrow(/cutoff has passed/);
+      await expect(anonymous.mutation(api.appointmentChanges.reschedule, { businessId: owner.businessId, ...access, expectedVersion: 0, startsAt: instant('2030-01-08', '10:00') })).rejects.toThrow(/cutoff has passed/);
+    }
+    await page.reload();
+    const record = page.getByRole('article', { name: 'Appointment for At cutoff', exact: true });
+    await record.getByRole('button', { name: 'Cancel appointment as owner', exact: true }).click();
+    await visible(record.getByText('Status: Cancelled', { exact: true }));
+    await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: after.appointmentId, expectedVersion: 0 });
+    await configured(owner, { capacity: 1, minimumNoticeMinutes: 0 });
+    const availability = { ...context, serviceId, date: '2030-01-07', currentMinute: now.getTime() };
+    expect(await anonymous.query(api.appointments.availability, availability)).toContain(instant('2030-01-07', '10:10'));
+    await book('10:10', 'Replacement commitment');
+    await anonymous.mutation(api.appointmentChanges.cancel, { businessId: owner.businessId, ...before, expectedVersion: 0 });
+    expect(await anonymous.query(api.appointments.privateView, { businessId: owner.businessId, ...before })).toMatchObject({ status: 'cancelled', changeVersion: 1 });
+    expect(await anonymous.query(api.appointments.availability, availability)).not.toContain(instant('2030-01-07', '10:10'));
+    await configured(owner, { capacity: 1, minimumNoticeMinutes: 0, changeCutoffMinutes: 0 });
+    const atStart = await book('09:00', 'Zero cutoff at start');
+    await expect(anonymous.mutation(api.appointmentChanges.cancel, { businessId: owner.businessId, ...atStart, expectedVersion: 0 })).rejects.toThrow(/cutoff has passed/);
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { businessId: owner.businessId, ...atStart, expectedVersion: 0, startsAt: instant('2030-01-08', '10:00') })).rejects.toThrow(/cutoff has passed/);
+  } finally { await visitorContext.close(); }
+});
+
+test('private rescheduling keeps booked service snapshots and atomically competes with public bookings without losing the original', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const owner = await prepare(page, 'appointment-moves.localhost');
+  await configured(owner, { capacity: 1 });
+  const serviceId = await publishedService(owner, 'Booked service', 30, 10, 45000);
+  const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const another = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const context = { businessId: owner.businessId, hostname: 'appointment-moves.localhost' };
+  const originalStart = instant('2030-01-07', '11:00');
+  const access = await visitor.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: originalStart, visitorName: 'Moving visitor', phone: '9876543210' });
+  const privateArgs = { businessId: owner.businessId, ...access };
+  await owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId, details: { name: 'Future service', description: 'New commercial terms', pricePaise: 90000, durationMinutes: 60, afterBufferMinutes: 20 } });
+  await owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId, publish: true });
+  const visitorContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const privatePage = await visitorContext.newPage();
+    await privatePage.clock.setFixedTime(now);
+    await openPrivate(privatePage, `http://localhost:3000/appointment#${new URLSearchParams(privateArgs)}`);
+    const manage = privatePage.getByRole('region', { name: 'Manage appointment', exact: true });
+    await visible(manage.getByLabel('New appointment date', { exact: true }));
+    await manage.getByLabel('New appointment date', { exact: true }).fill('2030-01-07');
+    await manage.getByRole('button', { name: '14:00', exact: true }).click();
+    await manage.getByRole('button', { name: 'Reschedule appointment', exact: true }).click();
+    await visible(privatePage.getByText('7 Jan 2030, 14:00 GMT+5:30', { exact: true }));
+    await visible(privatePage.getByText('Booked service', { exact: true }));
+    await visible(privatePage.getByText('30 minutes · ₹450.00', { exact: true }));
+    expect(await privatePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const saved = await visitor.query(api.appointments.privateView, privateArgs);
+    expect(saved).toMatchObject({ startsAt: instant('2030-01-07', '14:00'), serviceEndsAt: instant('2030-01-07', '14:30'), changeVersion: 1, status: 'confirmed' });
+    const move = (client: ConvexHttpClient, startsAt: number, expectedVersion: number) => client.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt, expectedVersion });
+    // Response-loss retry neither moves again nor increments the version again.
+    await move(another, instant('2030-01-07', '14:00'), 0);
+    expect((await visitor.query(api.appointments.privateView, privateArgs))?.changeVersion).toBe(1);
+    const availability = { ...context, serviceId, date: '2030-01-07', currentMinute: now.getTime() };
+    expect(await visitor.query(api.appointments.availability, availability)).toContain(originalStart);
+    expect(await visitor.query(api.appointments.availability, availability)).toContain(instant('2030-01-07', '14:40'));
+    // The moved booking releases at its saved buffer end, although new service bookings now last 80 minutes.
+    const destination = instant('2030-01-07', '12:00');
+    const race = await Promise.allSettled([
+      move(visitor, destination, 1),
+      another.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: destination, visitorName: 'Concurrent new booking', phone: '9876543210' }),
+    ]);
+    expect(race.filter(result => result.status === 'fulfilled').length).toBe(1);
+    expect(race.filter(result => result.status === 'rejected').length).toBe(1);
+    const current = await visitor.query(api.appointments.privateView, privateArgs);
+    expect(current?.startsAt).toBe(race[0].status === 'fulfilled' ? destination : instant('2030-01-07', '14:00'));
+    // A known occupied destination must leave every original field and interval untouched.
+    const occupied = instant('2030-01-07', '15:00');
+    await another.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: occupied, visitorName: 'Destination occupied', phone: '9876543210' });
+    await expect(move(visitor, occupied, current!.changeVersion)).rejects.toThrow(/no longer available/);
+    expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(current);
+    expect(await visitor.query(api.appointments.availability, availability)).not.toContain(current!.startsAt);
+    // Two sessions changing the same record cannot both apply stale decisions.
+    const sameRecordRace = await Promise.allSettled([
+      move(visitor, instant('2030-01-08', '10:00'), current!.changeVersion),
+      move(another, instant('2030-01-08', '12:00'), current!.changeVersion),
+    ]);
+    expect(sameRecordRace.filter(result => result.status === 'fulfilled').length).toBe(1);
+    const final = await visitor.query(api.appointments.privateView, privateArgs);
+    expect(final?.changeVersion).toBe(current!.changeVersion + 1);
+    await expect(move(visitor, instant('2030-01-07', '14:00'), 0)).rejects.toThrow(/changed in another session/);
+    expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(final);
+    // The destination may overlap this record's former interval: only other commitments compete.
+    const overlappingStart = final!.startsAt + 10 * 60_000;
+    await move(visitor, overlappingStart, final!.changeVersion);
+    expect(await visitor.query(api.appointments.privateView, privateArgs)).toMatchObject({ startsAt: overlappingStart, changeVersion: final!.changeVersion + 1, durationMinutes: 30, pricePaise: 45000 });
+  } finally { await visitorContext.close(); }
+});
+
+test('private change authority stays scoped through revocation, reissue, owner exceptions and prospective cutoff or calendar edits', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const a = await prepare(page, 'appointment-change-scope-a.localhost');
+  await configured(a, { capacity: 1, minimumNoticeMinutes: 0 });
+  const serviceId = await publishedService(a, 'Scoped booked service', 30, 10);
+  const bContext = await browser.newContext();
+  const outsiderContext = await browser.newContext();
+  const privateContext = await browser.newContext();
+  let restore: (() => Promise<void>) | undefined;
+  try {
+    const b = await prepare(await bContext.newPage(), 'appointment-change-scope-b.localhost', { role: 'b' });
+    const outsiderPage = await outsiderContext.newPage();
+    await signIn(outsiderPage, 'outsider');
+    const outsider = await directClient(outsiderPage);
+    const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+    const context = { businessId: a.businessId, hostname: 'appointment-change-scope-a.localhost' };
+    const book = (startsAt: number, visitorName: string) => anonymous.action(api.appointmentLinks.book, { ...context, serviceId, startsAt, visitorName, phone: '9876543210' });
+    const access = await book(instant('2030-01-07', '10:00'), 'Scoped change visitor');
+    const other = await book(instant('2030-01-07', '12:00'), 'Other private visitor');
+    const privateArgs = { businessId: a.businessId, ...access };
+    const dateArgs = { date: '2030-01-08', currentMinute: now.getTime() };
+    const destination = instant('2030-01-08', '10:00');
+    const snapshot = await anonymous.query(api.appointments.privateView, privateArgs);
+    for (const invalid of [
+      { ...privateArgs, token: '0'.repeat(64) },
+      { ...privateArgs, appointmentId: other.appointmentId },
+      { ...privateArgs, businessId: b.businessId },
+      { ...privateArgs, businessId: 'invalid', appointmentId: 'invalid' },
+    ]) {
+      expect(await anonymous.query(api.appointmentChanges.privateAvailability, { ...invalid, ...dateArgs })).toBeNull();
+      await expect(anonymous.mutation(api.appointmentChanges.cancel, { ...invalid, expectedVersion: 0 })).rejects.toThrow(/link unavailable/);
+      await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...invalid, expectedVersion: 0, startsAt: destination })).rejects.toThrow(/link unavailable/);
+    }
+    for (const client of [anonymous, outsider, b.client]) {
+      const ownerArgs = { businessId: a.businessId, appointmentId: access.appointmentId, expectedVersion: 0 };
+      await expect(client.mutation(api.appointmentChanges.ownerCancel, ownerArgs)).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.mutation(api.appointmentChanges.ownerReschedule, { ...ownerArgs, startsAt: destination })).rejects.toThrow(/Sign in again|unavailable to your account/);
+      await expect(client.query(api.appointmentChanges.ownerAvailability, { businessId: a.businessId, appointmentId: access.appointmentId, ...dateArgs })).rejects.toThrow(/Sign in again|unavailable to your account/);
+    }
+    const foreign = { businessId: b.businessId, appointmentId: access.appointmentId, expectedVersion: 0 };
+    await expect(b.client.mutation(api.appointmentChanges.ownerCancel, foreign)).rejects.toThrow(/Appointment unavailable in this business/);
+    await expect(b.client.mutation(api.appointmentChanges.ownerReschedule, { ...foreign, startsAt: destination })).rejects.toThrow(/Appointment unavailable in this business/);
+    await expect(b.client.query(api.appointmentChanges.ownerAvailability, { businessId: b.businessId, appointmentId: access.appointmentId, ...dateArgs })).rejects.toThrow(/Appointment unavailable in this business/);
+    expect(await anonymous.query(api.appointments.privateView, privateArgs)).toEqual(snapshot);
+    await a.client.mutation(api.appointments.revokeLink, { businessId: a.businessId, appointmentId: access.appointmentId });
+    await expect(anonymous.mutation(api.appointmentChanges.cancel, { ...privateArgs, expectedVersion: 0 })).rejects.toThrow(/link unavailable/);
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...privateArgs, expectedVersion: 0, startsAt: destination })).rejects.toThrow(/link unavailable/);
+    const replacement = await a.client.action(api.appointmentLinks.reissue, { businessId: a.businessId, appointmentId: access.appointmentId });
+    const active = { businessId: a.businessId, ...replacement };
+    expect(await anonymous.query(api.appointmentChanges.privateAvailability, { ...privateArgs, ...dateArgs })).toBeNull();
+    await expect(anonymous.mutation(api.appointmentChanges.cancel, { ...active, expectedVersion: 0 })).rejects.toThrow(/cutoff has passed/);
+    const forgedPreview = await anonymous.query(api.appointmentChanges.privateAvailability, { ...active, ...dateArgs, currentMinute: now.getTime() - 60_000 });
+    expect(forgedPreview?.starts).toContain(destination);
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...active, expectedVersion: 0, startsAt: destination })).rejects.toThrow(/cutoff has passed/);
+    const privatePage = await privateContext.newPage();
+    await privatePage.clock.setFixedTime(now);
+    await openPrivate(privatePage, `http://localhost:3000/appointment#${new URLSearchParams(active)}`);
+    await visible(privatePage.getByText('The visitor change cutoff has passed. Contact the business to cancel or reschedule.', { exact: true }));
+    // The real owner UI can move after cutoff, without granting that authority to the bearer.
+    await page.clock.setFixedTime(now);
+    const record = page.getByRole('article', { name: 'Appointment for Scoped change visitor', exact: true });
+    await record.getByRole('button', { name: 'Choose owner reschedule time', exact: true }).click();
+    await record.getByLabel('New appointment date').fill('2030-01-08');
+    await record.getByRole('button', { name: '10:00', exact: true }).click();
+    await record.getByRole('button', { name: 'Reschedule appointment as owner', exact: true }).click();
+    await visible(record.getByText('8 Jan 2030, 10:00 GMT+5:30', { exact: true }));
+    await visible(privatePage.getByText('8 Jan 2030, 10:00 GMT+5:30', { exact: true }));
+    const moved = await anonymous.query(api.appointments.privateView, active);
+    await page.clock.setFixedTime(new Date());
+    await expect(anonymous.mutation(api.appointmentChanges.cancel, { ...active, expectedVersion: 0 })).rejects.toThrow(/changed in another session/);
+    a.client = await directClient(page);
+    await configured(a, { capacity: 1, minimumNoticeMinutes: 0, changeCutoffMinutes: 1500 });
+    await visible(privatePage.getByText('The visitor change cutoff has passed. Contact the business to cancel or reschedule.', { exact: true }));
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...active, expectedVersion: 1, startsAt: instant('2030-01-09', '10:00') })).rejects.toThrow(/cutoff has passed/);
+    await configured(a, { capacity: 1, minimumNoticeMinutes: 0, changeCutoffMinutes: 0 });
+    await visible(privatePage.getByRole('button', { name: 'Cancel appointment', exact: true }));
+    // Tightening hours or notice never rewrites the original when a move fails.
+    for (const overrides of [
+      { minimumNoticeMinutes: 43200 },
+      { horizonDays: 1 },
+      { hours: Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 600 })) },
+    ]) {
+      await configured(a, { capacity: 1, changeCutoffMinutes: 0, ...overrides });
+      await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...active, expectedVersion: 1, startsAt: instant('2030-01-09', '16:00') })).rejects.toThrow(/hours, notice or horizon/);
+      expect((await anonymous.query(api.appointments.privateView, active))?.startsAt).toBe(moved?.startsAt);
+    }
+    await configured(a, { capacity: 1, minimumNoticeMinutes: 0, changeCutoffMinutes: 0 });
+    for (const cutoff of [-1, 43201, 0.5]) await expect(configured(a, { changeCutoffMinutes: cutoff })).rejects.toThrow(/cutoff/);
+    await a.client.mutation(api.appointments.publishService, { businessId: a.businessId, serviceId, publish: false });
+    expect(await anonymous.query(api.appointmentChanges.privateAvailability, { ...active, ...dateArgs })).toBeNull();
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...active, expectedVersion: 1, startsAt: instant('2030-01-09', '10:00') })).rejects.toThrow(/unavailable for rescheduling/);
+    a.client = await directClient(page);
+    await ownerAccess(a.identity, false); restore = () => ownerAccess(a.identity, true);
+    await expect(a.client.mutation(api.appointmentChanges.ownerCancel, { businessId: a.businessId, appointmentId: access.appointmentId, expectedVersion: 1 })).rejects.toThrow(/unavailable to your account/);
+    await expect(a.client.mutation(api.appointmentChanges.ownerReschedule, { businessId: a.businessId, appointmentId: access.appointmentId, expectedVersion: 1, startsAt: destination })).rejects.toThrow(/unavailable to your account/);
+    // Cancellation remains available when the original service was withdrawn and owner membership changed.
+    await anonymous.mutation(api.appointmentChanges.cancel, { ...active, expectedVersion: 1 });
+    await visible(privatePage.getByRole('heading', { name: 'Appointment cancelled', exact: true }));
+    await expect(anonymous.mutation(api.appointmentChanges.reschedule, { ...active, expectedVersion: 2, startsAt: destination })).rejects.toThrow(/cancelled/);
+    expect((await anonymous.query(api.appointments.privateView, { businessId: a.businessId, ...other }))?.status).toBe('confirmed');
+  } finally {
+    if (restore) await restore();
+    await bContext.close(); await outsiderContext.close(); await privateContext.close();
+  }
+});
+
+test('staff private changes retain the booked person and name, compete atomically and release only that person at cancellation', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const owner = await prepare(page, 'appointment-staff-changes.localhost');
+  await configured(owner, { model: 'staff', capacity: 1 });
+  const serviceId = await publishedService(owner, 'Booked massage', 30, 10, 45000);
+  const hours = Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 1020 }));
+  const staff = (name: string) => owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, name, active: true, serviceIds: [serviceId], hours });
+  const asha = await staff('Booked Asha'); const bela = await staff('Bela');
+  const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const another = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const context = { businessId: owner.businessId, hostname: 'appointment-staff-changes.localhost' };
+  const book = (client: ConvexHttpClient, time: string, staffId: Id<'appointmentStaff'>, name: string) => client.action(api.appointmentLinks.book, { ...context, serviceId, staffId, startsAt: instant('2030-01-07', time), visitorName: name, phone: '9876543210' });
+  const boundary = await book(visitor, '10:00', asha, 'Staff cutoff visitor');
+  await expect(visitor.mutation(api.appointmentChanges.cancel, { businessId: owner.businessId, ...boundary, expectedVersion: 0 })).rejects.toThrow(/cutoff has passed/);
+  await expect(visitor.mutation(api.appointmentChanges.reschedule, { businessId: owner.businessId, ...boundary, expectedVersion: 0, startsAt: instant('2030-01-07', '12:00') })).rejects.toThrow(/cutoff has passed/);
+  await owner.client.mutation(api.appointmentChanges.ownerReschedule, { businessId: owner.businessId, appointmentId: boundary.appointmentId, expectedVersion: 0, startsAt: instant('2030-01-07', '10:10') });
+  expect(await visitor.query(api.appointments.privateView, { businessId: owner.businessId, ...boundary })).toMatchObject({ staffId: asha, staffName: 'Booked Asha', startsAt: instant('2030-01-07', '10:10'), changeVersion: 1 });
+  await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: boundary.appointmentId, expectedVersion: 1 });
+  const access = await book(visitor, '11:00', asha, 'Same-person visitor');
+  await book(visitor, '14:00', asha, 'Original person busy');
+  const privateArgs = { businessId: owner.businessId, ...access };
+  await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, staffId: asha, name: 'Renamed Asha', active: true, serviceIds: [serviceId], hours });
+  await owner.client.mutation(api.appointments.saveService, { businessId: owner.businessId, serviceId, details: { name: 'Future massage', description: 'Future terms', durationMinutes: 60, afterBufferMinutes: 20, pricePaise: 90000 } });
+  await owner.client.mutation(api.appointments.publishService, { businessId: owner.businessId, serviceId, publish: true });
+  const availability = { ...context, serviceId, date: '2030-01-07', currentMinute: now.getTime() };
+  expect(await visitor.query(api.appointments.availability, { ...availability, staffId: bela })).toContain(instant('2030-01-07', '14:00'));
+  const privateSlots = await visitor.query(api.appointmentChanges.privateAvailability, { ...privateArgs, date: '2030-01-07', currentMinute: now.getTime() });
+  expect(privateSlots?.starts).not.toContain(instant('2030-01-07', '14:00'));
+  const visitors = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const privatePage = await visitors.newPage(); await privatePage.clock.setFixedTime(now);
+    await openPrivate(privatePage, `http://localhost:3000/appointment#${new URLSearchParams(privateArgs)}`);
+    await visible(privatePage.getByText('Booked Asha', { exact: true }));
+    const controls = privatePage.getByRole('region', { name: 'Manage appointment', exact: true });
+    await count(controls.getByRole('button', { name: '14:00', exact: true }), 0);
+    await controls.getByRole('button', { name: '12:00', exact: true }).click();
+    await controls.getByRole('button', { name: 'Reschedule appointment', exact: true }).click();
+    await visible(privatePage.getByText('7 Jan 2030, 12:00 GMT+5:30', { exact: true }));
+    const moved = await visitor.query(api.appointments.privateView, privateArgs);
+    expect(moved).toMatchObject({ staffId: asha, staffName: 'Booked Asha', schedulingModel: 'staff', serviceName: 'Booked massage', durationMinutes: 30, pricePaise: 45000, changeVersion: 1 });
+    const race = await Promise.allSettled([
+      visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-07', '15:00'), expectedVersion: 1 }),
+      book(another, '15:00', asha, 'Racing selected-person booking'),
+    ]);
+    expect(race.filter(result => result.status === 'fulfilled').length).toBe(1);
+    const current = await visitor.query(api.appointments.privateView, privateArgs);
+    expect(current?.startsAt).toBe(instant('2030-01-07', race[0].status === 'fulfilled' ? '15:00' : '12:00'));
+    await expect(visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-07', '14:00'), expectedVersion: current!.changeVersion })).rejects.toThrow(/no longer available/);
+    await expect(owner.client.mutation(api.appointmentChanges.ownerReschedule, { businessId: owner.businessId, appointmentId: access.appointmentId, startsAt: instant('2030-01-07', '14:00'), expectedVersion: current!.changeVersion })).rejects.toThrow(/no longer available/);
+    expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(current);
+    for (const input of [{ active: true, serviceIds: [] }, { active: false, serviceIds: [serviceId] }]) {
+      await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, staffId: asha, name: 'Renamed Asha', hours, ...input });
+      const unchanged = await visitor.query(api.appointments.privateView, privateArgs);
+      await expect(visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-08', '10:00'), expectedVersion: current!.changeVersion })).rejects.toThrow(/hours, notice or horizon/);
+      expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(unchanged);
+    }
+    await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, staffId: asha, name: 'Renamed Asha', hours, active: true, serviceIds: [serviceId] });
+    const beforeCancellation = await visitor.query(api.appointments.availability, { ...availability, staffId: asha });
+    expect(beforeCancellation).not.toContain(current!.startsAt);
+    expect(beforeCancellation).not.toContain(current!.startsAt + 30 * 60_000);
+    expect(beforeCancellation).toContain(current!.startsAt + 40 * 60_000);
+    // Cancellation frees Asha's old service plus saved buffer; Bela's own booking remains protected.
+    const separate = await book(another, current!.startsAt === instant('2030-01-07', '15:00') ? '15:00' : '12:00', bela, 'Bela independent commitment');
+    await visitor.mutation(api.appointmentChanges.cancel, { ...privateArgs, expectedVersion: current!.changeVersion });
+    await visitor.mutation(api.appointmentChanges.cancel, { ...privateArgs, expectedVersion: current!.changeVersion });
+    await visible(privatePage.getByRole('heading', { name: 'Appointment cancelled', exact: true }));
+    const starts = await visitor.query(api.appointments.availability, { ...availability, staffId: asha });
+    expect(starts).toContain(current!.startsAt);
+    expect(starts).toContain(current!.startsAt + 30 * 60_000);
+    expect(await visitor.query(api.appointments.availability, { ...availability, staffId: bela })).not.toContain(current!.startsAt);
+    expect((await visitor.query(api.appointments.privateView, { businessId: owner.businessId, ...separate }))?.status).toBe('confirmed');
+  } finally { await visitors.close(); }
+});
+
+test('staff private changes reject historical records after a capacity or staff model switch', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { setAppointmentClock } = await import('./appointment-clock');
+  const owner = await prepare(page, 'appointment-historical-model.localhost');
+  await configured(owner, { model: 'capacity', capacity: 1, minimumNoticeMinutes: 0, durationMinutes: 1, afterBufferMinutes: 0, startSpacingMinutes: 5, changeCutoffMinutes: 0 });
+  const serviceId = await publishedService(owner, 'Historical one-minute service', 1, 0, 0);
+  const hours = Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 1020 }));
+  const person = await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, name: 'Historical Asha', active: true, serviceIds: [serviceId], hours });
+  const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+  const context = { businessId: owner.businessId, hostname: 'appointment-historical-model.localhost' };
+  try {
+    const capacity = await visitor.action(api.appointmentLinks.book, { ...context, serviceId, startsAt: instant('2030-01-07', '09:00'), visitorName: 'Historical capacity visitor', phone: '9876543210' });
+    const capacityArgs = { businessId: owner.businessId, ...capacity };
+    const capacitySnapshot = await visitor.query(api.appointments.privateView, capacityArgs);
+    await setAppointmentClock('2030-01-07T03:35:00Z'); // 09:05: the original protection ended at 09:01.
+    await configured(owner, { model: 'staff', minimumNoticeMinutes: 0, startSpacingMinutes: 5, changeCutoffMinutes: 0 });
+    const destination = instant('2030-01-08', '10:00');
+    const ownerArgs = { businessId: owner.businessId, appointmentId: capacity.appointmentId, expectedVersion: 0, startsAt: destination };
+    await expect(owner.client.mutation(api.appointmentChanges.ownerReschedule, ownerArgs)).rejects.toThrow(/scheduling model/);
+    expect(await visitor.query(api.appointments.privateView, capacityArgs)).toEqual(capacitySnapshot);
+    expect(await owner.client.query(api.appointmentChanges.ownerAvailability, { businessId: owner.businessId, appointmentId: capacity.appointmentId, date: '2030-01-08', currentMinute: Date.parse('2030-01-07T03:35:00Z') })).toBeNull();
+    const staff = await visitor.action(api.appointmentLinks.book, { ...context, serviceId, staffId: person, startsAt: instant('2030-01-07', '09:05'), visitorName: 'Historical staff visitor', phone: '9876543210' });
+    const staffArgs = { businessId: owner.businessId, ...staff };
+    const staffSnapshot = await visitor.query(api.appointments.privateView, staffArgs);
+    expect(staffSnapshot).toMatchObject({ staffId: person, staffName: 'Historical Asha', schedulingModel: 'staff' });
+    await setAppointmentClock('2030-01-07T03:40:00Z'); // 09:10: staff protection ended at 09:06.
+    await configured(owner, { model: 'capacity', minimumNoticeMinutes: 0, startSpacingMinutes: 5, changeCutoffMinutes: 0 });
+    await expect(owner.client.mutation(api.appointmentChanges.ownerReschedule, { ...ownerArgs, appointmentId: staff.appointmentId })).rejects.toThrow(/scheduling model/);
+    expect(await visitor.query(api.appointments.privateView, staffArgs)).toEqual(staffSnapshot);
+    expect(await owner.client.query(api.appointmentChanges.ownerAvailability, { businessId: owner.businessId, appointmentId: staff.appointmentId, date: '2030-01-08', currentMinute: Date.parse('2030-01-07T03:40:00Z') })).toBeNull();
+  } finally {
+    try {
+      const records = await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } });
+      for (const record of records.page) if (record.status === 'confirmed') await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: record.appointmentId, expectedVersion: record.changeVersion });
+    } finally { await setAppointmentClock(now.toISOString()); }
+  }
+});
+
+test('private and owner moves share manual commitments and business blocks in capacity and staff calendars', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const ownerContexts: BrowserContext[] = [];
+  const visitors = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    for (const model of ['capacity', 'staff'] as const) {
+      const ownerContext = await browser.newContext(); ownerContexts.push(ownerContext);
+      const ownerPage = await ownerContext.newPage();
+      const owner = await prepare(ownerPage, `appointment-blocked-moves-${model}.localhost`);
+      await configured(owner, { model, capacity: 1 });
+      const serviceId = await publishedService(owner, `${model} preserved service`, 30, 10, 45000);
+      const hours = Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 1020 }));
+      const staffId = model === 'staff' ? await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, name: 'Original move person', active: true, serviceIds: [serviceId], hours }) : undefined;
+      const otherStaff = model === 'staff' ? await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, name: 'Other free person', active: true, serviceIds: [serviceId], hours }) : undefined;
+      const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+      const context = { businessId: owner.businessId, hostname: `appointment-blocked-moves-${model}.localhost` };
+      const access = await visitor.action(api.appointmentLinks.book, { ...context, serviceId, staffId, startsAt: instant('2030-01-08', '10:00'), visitorName: `${model} original visitor`, phone: '9876543210' });
+      const privateArgs = { businessId: owner.businessId, ...access };
+      const original = await visitor.query(api.appointments.privateView, privateArgs);
+      await owner.client.mutation(api.appointmentAvailability.addBreak, { businessId: owner.businessId, weekday: 2, open: 720, close: 780 });
+      const privateNote = 'Owner-only time-off reason';
+      await owner.client.mutation(api.appointmentAvailability.addTimeOff, { businessId: owner.businessId, localStartsAt: '2030-01-08T14:00', localEndsAt: '2030-01-08T15:00', note: privateNote });
+      const availability = { ...context, serviceId, staffId, date: '2030-01-08', currentMinute: now.getTime() };
+      const privateSlots = await visitor.query(api.appointmentChanges.privateAvailability, { ...privateArgs, date: availability.date, currentMinute: now.getTime() });
+      expect(privateSlots?.starts).toContain(instant('2030-01-08', '11:20')); // Buffer ends exactly at the weekly break.
+      expect(privateSlots?.starts).not.toContain(instant('2030-01-08', '11:30')); // Only its buffer crosses the break.
+      expect(privateSlots?.starts).toContain(instant('2030-01-08', '13:00'));
+      expect(privateSlots?.starts).not.toContain(instant('2030-01-08', '13:30')); // Buffer crosses time off.
+      expect(privateSlots?.starts).not.toContain(instant('2030-01-08', '14:00'));
+      expect(privateSlots?.starts).toContain(instant('2030-01-08', '15:00'));
+      expect(JSON.stringify(privateSlots).includes(privateNote)).toBe(false);
+      await expect(visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-08', '11:30'), expectedVersion: 0 })).rejects.toThrow(/no longer available/);
+      await expect(owner.client.mutation(api.appointmentChanges.ownerReschedule, { businessId: owner.businessId, appointmentId: access.appointmentId, startsAt: instant('2030-01-08', '14:00'), expectedVersion: 0 })).rejects.toThrow(/no longer available/);
+      expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(original);
+      expect(await visitor.query(api.appointments.availability, availability)).not.toContain(original!.startsAt);
+      const coveringOriginal = await owner.client.mutation(api.appointmentAvailability.addTimeOff, { businessId: owner.businessId, localStartsAt: '2030-01-08T10:00', localEndsAt: '2030-01-08T10:40', note: 'Prospective closure over an existing commitment' });
+      expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(original);
+      await owner.client.mutation(api.appointmentAvailability.remove, { businessId: owner.businessId, blockId: coveringOriginal });
+      expect(await visitor.query(api.appointments.availability, availability)).not.toContain(original!.startsAt);
+      const privatePage = await visitors.newPage(); await privatePage.clock.setFixedTime(now);
+      await openPrivate(privatePage, `http://localhost:3000/appointment#${new URLSearchParams(privateArgs)}`);
+      const controls = privatePage.getByRole('region', { name: 'Manage appointment', exact: true });
+      await visible(controls.getByRole('button', { name: '11:20', exact: true }));
+      await count(controls.getByRole('button', { name: '11:30', exact: true }), 0);
+      expect((await privatePage.locator('body').innerText()).includes(privateNote)).toBe(false);
+      owner.client = await directClient(ownerPage);
+      const walkIn = await owner.client.mutation(api.appointmentManual.book, { businessId: owner.businessId, serviceId, staffId, source: 'walk-in', localStartsAt: '2030-01-08T15:00' });
+      await expect(visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-08', '15:00'), expectedVersion: 0 })).rejects.toThrow(/no longer available/);
+      expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(original);
+      if (otherStaff) expect(await visitor.query(api.appointments.availability, { ...availability, staffId: otherStaff })).toContain(instant('2030-01-08', '15:00'));
+      const race = await Promise.allSettled([
+        visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-08', '16:00'), expectedVersion: 0 }),
+        owner.client.mutation(api.appointmentManual.book, { businessId: owner.businessId, serviceId, staffId, source: 'phone', localStartsAt: '2030-01-08T16:00', visitorName: 'Manual race visitor', phone: '9876543210' }),
+      ]);
+      expect(race.filter(result => result.status === 'fulfilled').length).toBe(1);
+      const current = await visitor.query(api.appointments.privateView, privateArgs);
+      expect(current?.startsAt).toBe(instant('2030-01-08', race[0].status === 'fulfilled' ? '16:00' : '10:00'));
+      if (staffId) expect(current).toMatchObject({ staffId, staffName: 'Original move person', schedulingModel: 'staff' });
+      // Explicit owner sharing lets an unnamed manual visitor use the same scoped change path.
+      const manualAccess = await owner.client.action(api.appointmentLinks.reissue, { businessId: owner.businessId, appointmentId: walkIn });
+      const manualArgs = { businessId: owner.businessId, ...manualAccess };
+      const manualView = await visitor.query(api.appointments.privateView, manualArgs);
+      expect(manualView?.visitorName).toBeUndefined(); expect(manualView?.phone).toBeUndefined();
+      await visitor.mutation(api.appointmentChanges.reschedule, { ...manualArgs, expectedVersion: 0, startsAt: instant('2030-01-09', '10:00') });
+      const saved = (await owner.client.query(api.appointments.ownerList, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).page.find(record => record.appointmentId === walkIn);
+      expect(saved).toMatchObject({ source: 'walk-in', startsAt: instant('2030-01-09', '10:00'), durationMinutes: 30, afterBufferMinutes: 10, pricePaise: 45000, changeVersion: 1 });
+      if (staffId) expect(saved).toMatchObject({ staffId, staffName: 'Original move person', schedulingModel: 'staff' });
+      await visitor.mutation(api.appointmentChanges.cancel, { ...manualArgs, expectedVersion: 1 });
+      expect(await visitor.query(api.appointments.availability, { ...availability, date: '2030-01-09' })).toContain(instant('2030-01-09', '10:00'));
+      await privatePage.close();
+    }
+  } finally { await visitors.close(); for (const ownerContext of ownerContexts) await ownerContext.close(); }
+});
+
+test('moves and cancellation refresh active conflicts while retaining original policy and acknowledged interval/resource history', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const contexts: BrowserContext[] = [];
+  try {
+    for (const model of ['capacity', 'staff'] as const) {
+      const ownerContext = await browser.newContext(); contexts.push(ownerContext);
+      const ownerPage = await ownerContext.newPage();
+      const owner = await prepare(ownerPage, `appointment-review-changes-${model}.localhost`);
+      await configured(owner, { model, capacity: 1 });
+      const serviceId = await publishedService(owner, 'Retained review service', 30, 10, 45000);
+      const originalHours = Array.from({ length: 7 }, () => ({ closed: false, open: 540, close: 1020 }));
+      const staffId = model === 'staff' ? await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, name: 'Booked review Asha', active: true, serviceIds: [serviceId], hours: originalHours }) : undefined;
+      const visitor = new ConvexHttpClient(process.env.CONVEX_E2E_URL!);
+      const business = { businessId: owner.businessId, hostname: `appointment-review-changes-${model}.localhost` };
+      const access = await visitor.action(api.appointmentLinks.book, { ...business, serviceId, staffId, startsAt: instant('2030-01-08', '10:00'), visitorName: `${model} review-move visitor`, phone: '9876543210' });
+      const privateArgs = { businessId: owner.businessId, ...access };
+      const reference = { businessId: owner.businessId, appointmentId: access.appointmentId };
+      const inspect = () => owner.client.query(api.appointmentConflicts.inspect, { ...reference, currentMinute: now.getTime() });
+      const history = () => owner.client.query(api.appointmentConflicts.history, { ...reference, paginationOpts: { numItems: 20, cursor: null } });
+      const initialPolicy = (await inspect()).bookingPolicy;
+      expect(initialPolicy).not.toBeNull();
+      await owner.client.mutation(api.appointmentManual.book, { businessId: owner.businessId, serviceId, staffId, source: 'phone', localStartsAt: '2030-01-08T15:00', visitorName: 'Occupied review destination' });
+      await owner.client.mutation(api.appointmentAvailability.addTimeOff, { businessId: owner.businessId, localStartsAt: '2030-01-08T10:00', localEndsAt: '2030-01-08T10:40', note: 'Owner-only review context' });
+      const reducedHours = Array.from({ length: 7 }, () => ({ closed: false, open: 660, close: 1020 }));
+      await configured(owner, { capacity: 1, durationMinutes: 45, afterBufferMinutes: 15, minimumNoticeMinutes: 120, horizonDays: 14, hours: reducedHours });
+      if (staffId) await owner.client.mutation(api.appointmentStaff.save, { businessId: owner.businessId, staffId, name: 'Live renamed Asha', active: true, serviceIds: [serviceId], hours: originalHours });
+      const review = await inspect();
+      expect(review.active).toBe(true); expect(review.resourceConflict).toBe(true);
+      expect(review.issues.map(issue => issue.kind)).toContain('blocks');
+      const firstNote = 'Retain the original interval until an admitted move.';
+      await owner.client.mutation(api.appointmentConflicts.acknowledge, { ...reference, reviewKey: review.reviewKey, note: firstNote, keepCommitment: true });
+      const firstHistory = await history();
+      expect(firstHistory.page).toHaveLength(1);
+      expect(firstHistory.page[0].retainedInterval).toMatchObject({ startsAt: instant('2030-01-08', '10:00'), protectedEndsAt: instant('2030-01-08', '10:40'), schedulingModel: model });
+      if (staffId) expect(firstHistory.page[0].retainedInterval).toMatchObject({ staffId, staffName: 'Booked review Asha' });
+      const privateContext = await browser.newContext({ viewport: { width: 390, height: 844 } }); contexts.push(privateContext);
+      const privatePage = await privateContext.newPage(); await privatePage.clock.setFixedTime(now);
+      await openPrivate(privatePage, `http://localhost:3000/appointment#${new URLSearchParams(privateArgs)}`);
+      const controls = privatePage.getByRole('region', { name: 'Manage appointment', exact: true });
+      await controls.getByRole('button', { name: '12:00', exact: true }).click();
+      await controls.getByRole('button', { name: 'Reschedule appointment', exact: true }).click();
+      await visible(privatePage.getByText('8 Jan 2030, 12:00 GMT+5:30', { exact: true }));
+      owner.client = await directClient(ownerPage);
+      const afterMove = await inspect();
+      expect(afterMove.active).toBe(true); expect(afterMove.resourceConflict).toBe(false); expect(afterMove.issues).toEqual([]);
+      expect(afterMove.bookingPolicy).toEqual(initialPolicy);
+      expect(afterMove.currentPolicy).toMatchObject({ durationMinutes: 45, afterBufferMinutes: 15, minimumNoticeMinutes: 120, horizonDays: 14, hours: reducedHours });
+      expect(afterMove.retainedInterval.startsAt).toBe(instant('2030-01-08', '12:00'));
+      expect(afterMove.acknowledged).toBe(false);
+      expect(await history()).toEqual(firstHistory);
+      const moved = await visitor.query(api.appointments.privateView, privateArgs);
+      if (staffId) expect(moved).toMatchObject({ staffId, staffName: 'Booked review Asha' });
+      const breakId = await owner.client.mutation(api.appointmentAvailability.addBreak, { businessId: owner.businessId, weekday: 2, open: 750, close: 780 }); // 12:30–13:00: overlaps only the saved buffer.
+      const movedReview = await inspect(); expect(movedReview.resourceConflict).toBe(true);
+      const secondNote = 'Retain the moved interval until explicit cancellation.';
+      await owner.client.mutation(api.appointmentConflicts.acknowledge, { ...reference, reviewKey: movedReview.reviewKey, note: secondNote, keepCommitment: true });
+      const beforeFailure = await history();
+      expect(beforeFailure.page).toHaveLength(2);
+      await expect(visitor.mutation(api.appointmentChanges.reschedule, { ...privateArgs, startsAt: instant('2030-01-08', '15:00'), expectedVersion: 1 })).rejects.toThrow(/no longer available/);
+      expect(await visitor.query(api.appointments.privateView, privateArgs)).toEqual(moved);
+      expect(await history()).toEqual(beforeFailure);
+      expect((await inspect()).acknowledged).toBe(true);
+      const record = ownerPage.getByRole('article', { name: `Appointment for ${model} review-move visitor`, exact: true });
+      await visible(record.getByText('8 Jan 2030, 12:00 GMT+5:30', { exact: true }));
+      await record.getByRole('button', { name: 'Cancel appointment as owner', exact: true }).click();
+      await visible(record.getByText('Status: Cancelled', { exact: true }));
+      const afterCancel = await inspect();
+      expect(afterCancel.active).toBe(false); expect(afterCancel.resourceConflict).toBe(false); expect(afterCancel.issues).toEqual([]);
+      expect(afterCancel.bookingPolicy).toEqual(initialPolicy);
+      expect(await history()).toEqual(beforeFailure);
+      await visible(record.getByText('No active protected commitment to review. Booked details and review history are retained.', { exact: true }));
+      await record.getByRole('button', { name: 'Review history', exact: true }).click();
+      await visible(record.getByText(firstNote, { exact: true })); await visible(record.getByText(secondNote, { exact: true }));
+      await owner.client.mutation(api.appointmentAvailability.remove, { businessId: owner.businessId, blockId: breakId });
+      expect(await visitor.query(api.appointments.availability, { ...business, serviceId, staffId, date: '2030-01-08', currentMinute: now.getTime() })).toContain(instant('2030-01-08', '12:00'));
+      const retained = (await history()).page.find(row => row.note === firstNote)!;
+      expect(retained).toEqual(firstHistory.page[0]);
+      await privateContext.close(); await ownerContext.close();
+    }
+  } finally { for (const context of contexts) await context.close(); }
 });

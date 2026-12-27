@@ -6,6 +6,7 @@ import { ConvexError } from 'convex/values';
 import { api } from '@/convex/_generated/api';
 import type { Id, Doc } from '@/convex/_generated/dataModel';
 import type { ServiceDetails } from '@/convex/lib/appointmentRules';
+import { OwnerAppointmentChanges } from './appointment-changes';
 import { appointmentLink, appointmentTime, AppointmentDetails } from './appointment-details';
 import { AppointmentConflictReview } from './appointment-conflicts';
 import { AppointmentAvailability } from './appointment-availability';
@@ -40,7 +41,7 @@ function AppointmentSettings({ businessId }: { businessId: Id<'businesses'> }) {
     try {
       await saveSettings({ businessId, timeZone: String(form.get('timeZone')), model: String(form.get('model')) as 'capacity' | 'staff', capacity: Number(form.get('capacity')),
         durationMinutes: Number(form.get('durationMinutes')), afterBufferMinutes: Number(form.get('afterBufferMinutes')),
-        startSpacingMinutes: Number(form.get('startSpacingMinutes')), minimumNoticeMinutes: Number(form.get('minimumNoticeMinutes')), horizonDays: Number(form.get('horizonDays')),
+        startSpacingMinutes: Number(form.get('startSpacingMinutes')), minimumNoticeMinutes: Number(form.get('minimumNoticeMinutes')), changeCutoffMinutes: Number(form.get('changeCutoffMinutes')), horizonDays: Number(form.get('horizonDays')),
         hours: days.map((_, i) => ({ closed: !form.has(`open-${i}`), open: minutes(form.get(`start-${i}`)), close: minutes(form.get(`end-${i}`)) })) });
       setMessage('Appointment settings saved.');
     } catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
@@ -55,8 +56,9 @@ function AppointmentSettings({ businessId }: { businessId: Id<'businesses'> }) {
       <div className="grid">{([
         ['capacity', 'Shared concurrent capacity', 1, 100], ['durationMinutes', 'Default duration (minutes)', 1, 720],
         ['afterBufferMinutes', 'Default after-buffer (minutes)', 0, 720], ['startSpacingMinutes', 'Start-time spacing (minutes)', 5, 240],
-        ['minimumNoticeMinutes', 'Minimum notice (minutes)', 0, 43200], ['horizonDays', 'Booking horizon (days)', 1, 90],
-      ] as const).map(([key, label, min, max]) => <label key={key}>{label}<input name={key} type="number" min={min} max={max} defaultValue={settings[key]} required /></label>)}</div>
+        ['changeCutoffMinutes', 'Visitor change cutoff (minutes)', 0, 43200], ['minimumNoticeMinutes', 'Minimum notice (minutes)', 0, 43200], ['horizonDays', 'Booking horizon (days)', 1, 90],
+      ] as const).map(([key, label, min, max]) => <label key={key}>{label}<input name={key} type="number" min={min} max={max} defaultValue={settings[key] ?? 60} required /></label>)}</div>
+      <p>The visitor change cutoff applies to existing appointments too. Changes stop exactly at appointment start minus this many elapsed minutes; afterward visitors contact you. A zero cutoff stops changes exactly at the start.</p>
       <p>Starts are spaced from each day's opening time. The entire service and after-buffer must finish by closing. Use 24-hour HH:MM times; 24:00 is accepted for closing. Overnight hours are not supported.</p>
       <fieldset><legend>Weekly working hours</legend>{days.map((name, i) => <div key={name} className="appointment-hours">
         <label className="capability-choice"><input type="checkbox" name={`open-${i}`} defaultChecked={!settings.hours[i].closed} />{name} open</label>
@@ -105,7 +107,7 @@ function ServiceEditor({ businessId, service }: { businessId: Id<'businesses'>; 
 function OwnerAppointments({ businessId }: { businessId: Id<'businesses'> }) {
   const bookings = usePaginatedQuery(api.appointments.ownerList, { businessId }, { initialNumItems: 20 });
   return <section className="card" id="appointment-records" aria-label="Confirmed appointments"><h4>Confirmed appointments</h4>
-    <p>Website bookings confirm immediately. Links are view-only; share replacements yourself through a contact channel you trust. Nothing is delivered automatically.</p>
+    <p>Website bookings confirm immediately. Private links allow changes before the visitor cutoff; share replacements yourself through a contact channel you trust. Nothing is delivered automatically.</p>
     {bookings.status === 'LoadingFirstPage' ? <p>Loading appointments…</p> : !bookings.results.length && <p>No confirmed appointments yet.</p>}
     {bookings.results.map(booking => <OwnerAppointment key={booking.appointmentId} businessId={businessId} booking={booking} />)}
     {bookings.status === 'CanLoadMore' && <button onClick={() => bookings.loadMore(20)}>Load more appointments</button>}
@@ -119,13 +121,15 @@ function OwnerAppointment({ businessId, booking }: { businessId: Id<'businesses'
     setBusy(true); setMessage(''); setLink('');
     try {
       if (replace) { const result = await reissue({ businessId, appointmentId: booking.appointmentId }); setLink(appointmentLink(businessId, result.appointmentId, result.token)); setMessage('Replacement link ready. The previous link no longer works. Share this link yourself.'); }
-      else { await revoke({ businessId, appointmentId: booking.appointmentId }); setMessage('Private link revoked. The appointment remains confirmed.'); }
+      else { await revoke({ businessId, appointmentId: booking.appointmentId }); setMessage('Private link revoked. Appointment details and status are preserved.'); }
     } catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
   }
   return <article className="card" aria-label={`Appointment for ${booking.visitorName ?? 'Unnamed visitor'}`}><AppointmentDetails appointment={booking} />
-    <p>Source: {booking.source} · Confirmed · After-buffer: {booking.afterBufferMinutes} minutes · Protected until {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
+    <p>Status: {booking.status === 'cancelled' ? 'Cancelled' : 'Confirmed'}</p>
+    <OwnerAppointmentChanges businessId={businessId} booking={booking} />
+    <p>Source: {booking.source} · After-buffer: {booking.afterBufferMinutes} minutes · {booking.status === 'cancelled' ? 'Released interval; former protected end' : 'Protected until'} {appointmentTime(booking.protectedEndsAt, booking.timeZone)}</p>
     <AppointmentConflictReview businessId={businessId} appointmentId={booking.appointmentId} />
-    <p>{booking.hasPrivateLink ? 'Private viewing link active.' : 'No active private viewing link.'}</p>
+    <p>{booking.hasPrivateLink ? 'Private appointment link active.' : 'No active private appointment link.'}</p>
     <div className="actions"><button disabled={busy || !booking.hasPrivateLink} className="secondary" onClick={() => void manage(false)}>Revoke private link</button><button disabled={busy} onClick={() => void manage(true)}>Reissue private link</button></div>
     {link && <p><a href={link}>Replacement private appointment link</a></p>}<p role="status">{message}</p>
   </article>;
