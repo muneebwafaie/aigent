@@ -35,16 +35,17 @@ function Catalog({ businessId }: { businessId: Id<'businesses'> }) {
   if (!website) return <p>Loading products…</p>;
   return <>
     <Link href={`/dashboard/${businessId}`}>Back to business</Link><h1>Products</h1>
-    <p>Prepare your online assortment. Photos and listings do not allocate stock. Open a saved product to maintain its online allocation.</p>
+    <p className="phone-only notice">Update individual online allocations here. Use a desktop for product editing and bulk catalog work.</p>
+    <p className="desktop-only">Prepare your online assortment. Photos and listings do not allocate stock. Open a saved product to maintain its online allocation.</p>
     <p>Published listings appear when merchandise sales are published on your website.</p>
-    <div className="actions"><button onClick={() => setSelected('new')}>New product</button><Link href={`/dashboard/${businessId}/products/import`}>Import spreadsheet</Link></div>
-    <AssortmentPhotoUpload businessId={businessId} mediaBase={website.mediaBase} />
-    <AssortmentTools businessId={businessId} mediaBase={website.mediaBase} products={results} />
+    <div className="actions desktop-only"><button onClick={() => setSelected('new')}>New product</button><Link href={`/dashboard/${businessId}/products/import`}>Import spreadsheet</Link></div>
+    <div className="desktop-only"><AssortmentPhotoUpload businessId={businessId} mediaBase={website.mediaBase} />
+    <AssortmentTools businessId={businessId} mediaBase={website.mediaBase} products={results} /></div>
     <section aria-label="Product drafts"><h2>Your assortment</h2>
       {results.map(p => <div className="card" key={p.productId}>
         <h3>{p.name || 'Untitled product'}</h3>
         <span className="status">{p.isPublished ? p.publishedRevision === p.revision ? 'Published' : 'Published · draft changes' : 'Draft'}</span>
-        <div className="actions"><button className="secondary" onClick={() => setSelected(p.productId)}>Edit {p.name || 'untitled product'}</button></div>
+        <div className="actions"><button className="secondary" onClick={() => setSelected(p.productId)}><span className="desktop-only">Edit {p.name || 'untitled product'}</span><span className="phone-only">Update stock: {p.name || 'untitled product'}</span></button></div>
       </div>)}
       {status === 'CanLoadMore' && <button onClick={() => loadMore(20)}>Load more products</button>}
       {status === 'LoadingFirstPage' && <p>Loading products…</p>}
@@ -105,7 +106,7 @@ function ProductEditor({ businessId, mediaBase, initial, onSaved }: { businessId
     finally { setBusy(false); }
   }
 
-  return <section className="card" aria-label="Product editor">
+  return <><section className="card desktop-only" aria-label="Product editor">
     <h2>{initial ? 'Edit product' : 'New product draft'}</h2>
     {initial && <p className="customer-notes">Product ID for spreadsheet matching: {initial.productId}</p>}
     <form onSubmit={submit} onChange={() => setDirty(true)}><fieldset disabled={busy}>
@@ -148,6 +149,7 @@ function ProductEditor({ businessId, mediaBase, initial, onSaved }: { businessId
       {preview.problems.length ? <ul>{preview.problems.map(problem => <li key={problem}>{problem}</li>)}</ul> : <p>Ready to publish.</p>}
       <p>Publishing product details leaves online stock allocations unchanged.</p>
     </section>}
+  </section>
     {initial && <OnlineStock businessId={businessId} productId={initial.productId} />}
-  </section>;
+  </>;
 }

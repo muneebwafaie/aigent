@@ -26,7 +26,7 @@ function minutes(value: FormDataEntryValue | null) {
   return minute < 60 ? hour * 60 + minute : NaN;
 }
 export function AppointmentOwnerPanel({ businessId, recordsOnly = false }: { businessId: Id<'businesses'>; recordsOnly?: boolean }) {
-  return <div id="appointment-management">{!recordsOnly && <><AppointmentSettings businessId={businessId} /><AppointmentAvailability businessId={businessId} /><OwnerServices businessId={businessId} /><StaffSetup businessId={businessId} /><ManualAppointment businessId={businessId} /></>}<OwnerAppointments businessId={businessId} /></div>;
+  return <div id="appointment-management">{!recordsOnly && <><div className="desktop-only"><AppointmentSettings businessId={businessId} /></div><AppointmentAvailability businessId={businessId} /><div className="desktop-only"><OwnerServices businessId={businessId} /><StaffSetup businessId={businessId} /></div><ManualAppointment businessId={businessId} /></>}<OwnerAppointments businessId={businessId} /></div>;
 }
 function StaffSetup({ businessId }: { businessId: Id<'businesses'> }) {
   const settings = useQuery(api.appointments.getSettings, { businessId });

@@ -19,10 +19,10 @@ export function OrderOwnerPanel({ businessId, recordsOnly = false }: { businessI
     try { await saveSettings({ businessId, whatsappPhone: String(form.get('phone')), pickupInstructions: String(form.get('instructions')) }); setMessage('Pickup settings saved.'); }
     catch (error) { setMessage(failure(error)); } finally { setBusy(false); }
   }
-  return <div id="order-management">{!recordsOnly && <section className="card" aria-label="Pickup request settings"><h2>Pickup request settings</h2><p>Set the retailer's WhatsApp destination explicitly, including country code. Visitors save requests first and choose whether to open WhatsApp. Changes apply to new requests.</p>
+  return <div id="order-management">{!recordsOnly && <section className="card desktop-only" aria-label="Pickup request settings"><h2>Pickup request settings</h2><p>Set the retailer's WhatsApp destination explicitly, including country code. Visitors save requests first and choose whether to open WhatsApp. Changes apply to new requests.</p>
     {settings ? <form key={JSON.stringify([settings.whatsappPhone, settings.pickupInstructions])} onSubmit={save}><label>Retailer WhatsApp number<input name="phone" type="tel" placeholder="+919876543210" autoComplete="tel" defaultValue={settings.whatsappPhone} required maxLength={30} /></label>
       <label>Pickup instructions<textarea name="instructions" defaultValue={settings.pickupInstructions} required maxLength={1000} /></label><div className="actions"><button disabled={busy}>Save pickup settings</button></div></form> : <p>Loading pickup settings…</p>}
-    <p role="status">{message}</p></section>}{!recordsOnly && <DeliverySettings businessId={businessId} />}<OwnerOrders businessId={businessId} /></div>;
+    <p role="status">{message}</p></section>}{!recordsOnly && <div className="desktop-only"><DeliverySettings businessId={businessId} /></div>}<OwnerOrders businessId={businessId} /></div>;
 }
 function OwnerOrders({ businessId }: { businessId: Id<'businesses'> }) {
   const orders = usePaginatedQuery(api.orders.ownerList, { businessId }, { initialNumItems: 20 });

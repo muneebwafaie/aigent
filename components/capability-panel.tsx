@@ -70,7 +70,7 @@ export function CapabilityPanel({ businessId }: { businessId: Id<'businesses'> }
   }
 
   return <section className="card" id="business-capabilities" aria-label="Business capabilities">
-    <h2>Choose what your business needs</h2>
+    <div className="desktop-only"><h2>Choose what your business needs</h2>
     <p>Choose any combination, or start with a contact website. You can change these choices later. Contact details and all capability preparation are optional.</p>
     {setup.skipped && <p>Setup skipped. You can choose capabilities whenever you are ready.</p>}
     {setup.source === 'operator' && <p className="notice">{setup.approved ? 'Support-prepared capability choices approved by you.' : 'Prepared by pilot support. Preview and approve these choices before publication.'}</p>}
@@ -90,8 +90,9 @@ export function CapabilityPanel({ businessId }: { businessId: Id<'businesses'> }
     {currentPreview && <section className="card" aria-label="Private capability preview"><h3>Private capability preview</h3><p>Saved choices for your next publication:</p><ul>{choices.map(choice => <li key={choice.key}>{choice.label} · {currentPreview.capabilities[choice.key] ? 'selected' : 'not selected'}</li>)}</ul>{currentPreview.note && <p>{currentPreview.note}</p>}<CapabilityAvailability capabilities={currentPreview.capabilities} /></section>}
     <nav className="actions" aria-label="Capability setup">{enabled.map(choice => <a key={choice.key} href={`#setup-${choice.key}`}>{choice.label}</a>)}</nav>
     {!enabled.length && <p>No capabilities selected. Your contact website and customer directory are still available.</p>}
-    {!setup.draft.commerce && orderSettings?.hasRequests && <OrderOwnerPanel businessId={businessId} recordsOnly />}
-    {!setup.draft.appointments && appointmentSettings?.hasBookings && <AppointmentOwnerPanel businessId={businessId} recordsOnly />}
+    </div>
+    {!setup.draft.commerce && (setup.published.commerce || orderSettings?.hasRequests) && <OrderOwnerPanel businessId={businessId} recordsOnly />}
+    {!setup.draft.appointments && (setup.published.appointments || appointmentSettings?.hasBookings) && <AppointmentOwnerPanel businessId={businessId} recordsOnly />}
     {enabled.map(choice => <section id={`setup-${choice.key}`} key={choice.key}><h3>{choice.label} setup</h3><p>{choice.help}</p>{choice.key === 'appointments' ? <AppointmentOwnerPanel businessId={businessId} /> : choice.key === 'commerce' ? <><p><Link href={`/dashboard/${businessId}/products`}>Manage products</Link></p><OrderOwnerPanel businessId={businessId} /></> : choice.key === 'forms' ? <p><a href={`/dashboard/${businessId}/forms`}>Configure forms and review submissions</a></p> : <p>No operational records are available for this capability yet.</p>}</section>)}
   </section>;
 }

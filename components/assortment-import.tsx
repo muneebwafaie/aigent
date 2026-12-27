@@ -15,7 +15,7 @@ function failure(error: unknown) { return error instanceof ConvexError && typeof
 const rupees = (value?: number) => value === undefined ? 'Not set' : `₹${(value / 100).toFixed(2)}`;
 
 export function OwnerAssortmentImport({ businessId, importId }: { businessId: string; importId?: string }) {
-  return <OwnerWorkspace businessId={businessId} destination={`/dashboard/${businessId}/products/import`}><ImportAssortment key={importId ?? 'upload'} businessId={businessId as Id<'businesses'>} importId={importId as Id<'assortmentImports'> | undefined} /></OwnerWorkspace>;
+  return <OwnerWorkspace businessId={businessId} destination={`/dashboard/${businessId}/products/import`}><p className="phone-only notice">Use a desktop for spreadsheet imports and bulk catalog work.</p><div className="phone-only"><Link href={`/dashboard/${businessId}/products`}>Individual stock updates</Link></div><div className="desktop-only"><ImportAssortment key={importId ?? 'upload'} businessId={businessId as Id<'businesses'>} importId={importId as Id<'assortmentImports'> | undefined} /></div></OwnerWorkspace>;
 }
 
 function ImportAssortment({ businessId, importId }: { businessId: Id<'businesses'>; importId?: Id<'assortmentImports'> }) {
