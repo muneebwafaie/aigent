@@ -103,6 +103,8 @@ test('mobile phone-only pickup is saved before optional WhatsApp navigation and 
       expect((await shop.client.query(api.stock.history, { ...ref, paginationOpts: { numItems: 20, cursor: null } })).page).toHaveLength(1);
     }
   } finally { await visitors.close(); }
+  await page.goto(`/dashboard/${shop.businessId}/analytics`);
+  await text(page.getByLabel('Saved order requests', { exact: true }), '1');
 });
 
 test('saved snapshots and retry identity survive publication changes; private links are scoped, revocable and owner-reissued', async ({ page, browser, request }) => {
@@ -178,6 +180,8 @@ test('saved snapshots and retry identity survive publication changes; private li
     await openPrivate(visitor, `http://localhost:3000/order#${new URLSearchParams({ businessId: shop.businessId, orderId: one.orderId })}`);
     await visible(visitor.getByRole('heading', { name: 'Order link unavailable' }));
   } finally { await visitorContext.close(); }
+  await page.goto(`/dashboard/${shop.businessId}/analytics`);
+  await text(page.getByLabel('Saved order requests', { exact: true }), '2');
 });
 
 test('order APIs independently enforce active owner access and actual variant references, and reject unpublished or wrong-host requests atomically', async ({ page, browser, request }) => {
