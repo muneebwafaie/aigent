@@ -4,8 +4,8 @@ import { query, mutation, internalMutation, type QueryCtx } from './_generated/s
 import type { Doc, Id } from './_generated/dataModel';
 import { requireIdentity, requireOwner } from './lib/access';
 import { hasPublishedCommerce } from './lib/catalogAccess';
-import { balanceDetails, commitOrderStock, onlineBalance, ownedStockVariant } from './lib/onlineStock';
-import { requestArgs } from './lib/orderSchema';
+import { balanceDetails, commitOrderStock, consumeOrderStock, onlineBalance, ownedStockVariant } from './lib/onlineStock';
+import { externalPaymentMethod, requestArgs } from './lib/orderSchema';
 import { tokenDigest } from './lib/appointmentRules';
 
 async function settingsFor(ctx: QueryCtx, businessId: Id<'businesses'>) {
@@ -24,11 +24,19 @@ async function ownedOrder(ctx: QueryCtx, businessId: Id<'businesses'>, orderId: 
   if (!order || order.businessId !== businessId) throw new ConvexError('Order unavailable in this business.');
   return order;
 }
-// No token digests, retry signatures or internal business metadata leave this projection.
-function orderView(order: Doc<'orders'>) {
+async function receiptFor(ctx: QueryCtx, order: Doc<'orders'>) {
+  const receipt = await ctx.db.query('orderReceipts').withIndex('by_order', q => q.eq('orderId', order._id)).unique();
+  if (receipt && receipt.businessId !== order.businessId) throw new ConvexError('Receipt unavailable in this business.');
+  return receipt;
+}
+// No token digests, retry signatures, receipt notes or owner audit IDs leave this projection.
+function orderView(order: Doc<'orders'>, receipt: Doc<'orderReceipts'> | null) {
   return { orderId: order._id, reference: `P-${order._id}`, source: order.source, acceptanceStatus: order.acceptanceStatus,
     fulfillmentStatus: order.fulfillmentStatus, paymentStatus: order.paymentStatus,
-    acceptedAt: order.acceptedAt, rejectedAt: order.rejectedAt, rejectionReason: order.rejectionReason,
+    collectedPaise: receipt?.amountPaise ?? 0,
+    outstandingPaise: order.acceptanceStatus === 'accepted' ? order.totalPaise - (receipt?.amountPaise ?? 0) : 0,
+    receipt: receipt ? { amountPaise: receipt.amountPaise, currency: receipt.currency, method: receipt.method, recordedAt: receipt.recordedAt } : null,
+    acceptedAt: order.acceptedAt, rejectedAt: order.rejectedAt, rejectionReason: order.rejectionReason, fulfilledAt: order.fulfilledAt,
     businessName: order.businessName, businessContact: order.businessContact, whatsappPhone: order.whatsappPhone,
     currency: order.currency, items: order.items, subtotalPaise: order.subtotalPaise, pickupFeePaise: order.pickupFeePaise, totalPaise: order.totalPaise,
     shopperName: order.shopperName, phone: order.phone, pickup: order.pickup, submittedAt: order.submittedAt };
@@ -98,7 +106,11 @@ export const ownerList = query({
   handler: async (ctx, { businessId, paginationOpts }) => {
     await requireOwner(ctx, businessId);
     const result = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).order('desc').paginate(paginationOpts);
-    return { ...result, page: result.page.map(order => ({ ...orderView(order), hasPrivateLink: !!order.tokenHash })) };
+    return { ...result, page: await Promise.all(result.page.map(async order => {
+      const receipt = await receiptFor(ctx, order);
+      return { ...orderView(order, receipt), hasPrivateLink: !!order.tokenHash,
+        receiptAudit: receipt ? { receiptId: receipt._id, actorId: receipt.actorId, reference: receipt.reference, note: receipt.note, operationId: receipt.operationId } : null };
+    })) };
   },
 });
 export const privateView = query({
@@ -108,7 +120,7 @@ export const privateView = query({
     if (!businessId || !orderId || !/^[a-f0-9]{64}$/.test(token)) return null;
     const order = await ctx.db.get('orders', orderId);
     if (!order || order.businessId !== businessId || !order.tokenHash || await tokenDigest(token) !== order.tokenHash) return null;
-    return orderView(order);
+    return orderView(order, await receiptFor(ctx, order));
   },
 });
 export const revokeLink = mutation({
@@ -152,5 +164,49 @@ export const reject = mutation({
     const rejectedAt = Date.now();
     await ctx.db.patch('orders', orderId, { acceptanceStatus: 'rejected', rejectedAt, rejectedBy: actor._id, rejectionReason: reason });
     return { orderId, acceptanceStatus: 'rejected' as const, rejectedAt };
+  },
+});
+
+export const fulfill = mutation({
+  args: { businessId: v.id('businesses'), orderId: v.id('orders') },
+  handler: async (ctx, { businessId, orderId }) => {
+    await requireOwner(ctx, businessId);
+    const order = await ownedOrder(ctx, businessId, orderId);
+    if (order.acceptanceStatus !== 'accepted') throw new ConvexError('Accept this request before fulfilling it.');
+    // Actual references and owner authorization still apply to completed retries.
+    for (const item of order.items) await ownedStockVariant(ctx, { businessId, productId: item.productId, variantId: item.variantId });
+    if (order.fulfillmentStatus === 'fulfilled') return { orderId, fulfillmentStatus: 'fulfilled' as const, fulfilledAt: order.fulfilledAt };
+    const fulfilledBy = await consumeOrderStock(ctx, order), fulfilledAt = Date.now();
+    await ctx.db.patch('orders', orderId, { fulfillmentStatus: 'fulfilled', fulfilledAt, fulfilledBy });
+    return { orderId, fulfillmentStatus: 'fulfilled' as const, fulfilledAt };
+  },
+});
+
+// One full external receipt per order. No update/delete API: later refunds are
+// separate records and cannot rewrite a collection or imply a stock transition.
+export const recordReceipt = mutation({
+  args: { businessId: v.id('businesses'), orderId: v.id('orders'), amountPaise: v.number(), method: externalPaymentMethod,
+    reference: v.string(), note: v.string(), operationId: v.string() },
+  handler: async (ctx, { businessId, orderId, amountPaise, method, reference: inputReference, note: inputNote, operationId }) => {
+    await requireOwner(ctx, businessId);
+    const order = await ownedOrder(ctx, businessId, orderId);
+    for (const item of order.items) await ownedStockVariant(ctx, { businessId, productId: item.productId, variantId: item.variantId });
+    const reference = inputReference.trim(), note = inputNote.trim();
+    if (!Number.isSafeInteger(amountPaise) || amountPaise < 1 || !/^[A-Za-z0-9:_-]{8,100}$/.test(operationId) || reference.length > 120 || note.length > 500) throw new ConvexError('Use positive whole INR paise, a valid operation ID, a reference up to 120 characters and a note up to 500 characters.');
+    const previous = await ctx.db.query('orderReceipts').withIndex('by_business_operation', q => q.eq('businessId', businessId).eq('operationId', operationId)).unique();
+    if (previous) {
+      if (previous.orderId !== orderId || previous.amountPaise !== amountPaise || previous.method !== method || previous.reference !== reference || previous.note !== note) throw new ConvexError('This operation ID was already used for a different receipt.');
+      return { receiptId: previous._id, recordedAt: previous.recordedAt };
+    }
+    if (order.acceptanceStatus !== 'accepted') throw new ConvexError('Accept this request before recording an external payment.');
+    if (order.paymentStatus === 'paid' || await receiptFor(ctx, order)) throw new ConvexError('The full payment has already been recorded. Review the existing receipt.');
+    if (!Number.isSafeInteger(order.totalPaise) || amountPaise !== order.totalPaise) throw new ConvexError('Record exactly the full outstanding order total in INR paise. Review the current amount; partial payments are not supported.');
+    const actor = await requireIdentity(ctx);
+    if (!actor) throw new ConvexError('Sign in again to continue.');
+    const recordedAt = Date.now();
+    const receiptId = await ctx.db.insert('orderReceipts', { businessId, orderId, source: order.source, currency: order.currency,
+      amountPaise, method, reference, note, operationId, actorId: actor._id, recordedAt });
+    await ctx.db.patch('orders', orderId, { paymentStatus: 'paid' });
+    return { receiptId, recordedAt };
   },
 });

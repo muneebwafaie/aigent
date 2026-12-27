@@ -93,3 +93,32 @@ export async function commitOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
   }
   return actor._id;
 }
+
+// The caller transitions this accepted order to fulfilled in this same mutation.
+// Consume TOTAL and committed together: handing over sold units frees no stock.
+export async function consumeOrderStock(ctx: MutationCtx, order: Doc<'orders'>) {
+  await requireOwner(ctx, order.businessId);
+  const actor = await requireIdentity(ctx);
+  if (!actor) throw new ConvexError('Sign in again to continue.');
+  if (order.acceptanceStatus !== 'accepted' || order.fulfillmentStatus !== 'unfulfilled') throw new ConvexError('Only an accepted, unfulfilled order can consume stock.');
+  if (!order.items.length || order.items.length > 50 || new Set(order.items.map(item => item.variantId)).size !== order.items.length) throw new ConvexError('Invalid order lines. No stock was consumed.');
+  const prepared = [];
+  for (const item of order.items) {
+    const reference = { businessId: order.businessId, productId: item.productId, variantId: item.variantId };
+    await ownedStockVariant(ctx, reference);
+    const balance = await onlineBalance(ctx, reference), before = balanceDetails(balance);
+    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || !balance || before.committedQuantity < item.quantity || before.allocatedQuantity < before.committedQuantity) throw new ConvexError('An order commitment is unavailable. No stock was consumed.');
+    const revision = before.revision + 1;
+    if (!Number.isSafeInteger(revision)) throw new ConvexError('Stock revision limit reached. No stock was consumed.');
+    prepared.push({ reference, balance, before, quantity: item.quantity, revision });
+  }
+  for (const { reference, balance, before, quantity, revision } of prepared) {
+    const allocatedQuantity = before.allocatedQuantity - quantity, committedQuantity = before.committedQuantity - quantity;
+    await ctx.db.patch('onlineStockBalances', balance._id, { allocatedQuantity, committedQuantity, revision });
+    await ctx.db.insert('onlineStockMovements', { ...reference, location: 'ONLINE', actorId: actor._id, orderId: order._id,
+      reason: 'fulfilled_sale', quantity, note: `Fulfilled order P-${order._id}`, operationId: `order.fulfill/${order._id}/${reference.variantId}`,
+      expectedRevision: before.revision, revision, allocatedBefore: before.allocatedQuantity, allocatedAfter: allocatedQuantity,
+      committedBefore: before.committedQuantity, committedAfter: committedQuantity });
+  }
+  return actor._id;
+}
