@@ -399,3 +399,29 @@ test('photo-first regrouping and spreadsheet reimport retain media, variants and
   expect(products).toHaveLength(2);
   expect(products.every(product => !product.isPublished)).toBe(true);
 });
+
+
+test('a 501 product assortment accepts small explicit and keyed reimports without duplicate identities or reset stock', async ({ page }) => {
+  test.setTimeout(180_000);
+  const owner = await provisionCapabilityBusiness(await signIn(page, 'a'));
+  const businessId = owner.businessId as Id<'businesses'>, client = await directClient(page);
+  for (let start = 0; start < 501; start += 100) {
+    const csv = 'product_key,variant_key,name,size,color,online_total\n' + Array.from({ length: Math.min(100, 501 - start) }, (_, i) => `large-${start + i},one,Assortment ${start + i},M,Blue,5`).join('\n');
+    expect((await applyAll(client, businessId, await previewCsv(client, businessId, csv))).applied).toBe(Math.min(100, 501 - start));
+  }
+  const first = (await client.query(api.products.list, { businessId, paginationOpts })).page[0];
+  const product = await client.query(api.products.get, { businessId, productId: first.productId });
+  const reference = { businessId, productId: product.productId, variantId: product.variants[0].id };
+  await client.mutation(api.stock.adjust, { ...reference, reason: 'restock', quantity: 2, note: 'Actual new units', expectedRevision: 1, operationId: crypto.randomUUID() });
+  const explicit = `product_key,variant_key,name,size,color,product_id,variant_id\nlarge-500,one,Owner corrected,M,Blue,${product.productId},${product.variants[0].id}`;
+  const batch = await previewCsv(client, businessId, explicit);
+  expect((await client.query(api.assortmentImports.get, { businessId, importId: batch })).rows[0].kind).toBe('match');
+  await applyAll(client, businessId, batch, false);
+  const keyed = 'product_key,variant_key,name,size,color\nlarge-500,one,Keyed correction,M,Blue';
+  await applyAll(client, businessId, await previewCsv(client, businessId, keyed), false);
+  expect(await client.query(api.products.get, { businessId, productId: product.productId })).toMatchObject({ name: 'Keyed correction', variants: product.variants });
+  expect(await client.query(api.stock.get, reference)).toMatchObject({ allocatedQuantity: 7, revision: 2 });
+  let cursor: string | null = null, count = 0;
+  do { const result: { page: unknown[]; isDone: boolean; continueCursor: string } = await client.query(api.products.list, { businessId, paginationOpts: { numItems: 100, cursor } }); count += result.page.length; cursor = result.isDone ? null : result.continueCursor; } while (cursor);
+  expect(count).toBe(501);
+});

@@ -2,6 +2,8 @@
 
 The owner opens **Recorded finances** from the business workspace. This is a dedicated read-only report over the permanent `orderReceipts`, `orderRefunds` and `appointmentMoney` ledgers and saved orders/appointments. Acceptance, fulfillment, attendance, payment status and refund approval never stand in for cash. There is no new financial write path, generalized transaction framework or public data export.
 
+Order refunds include every immutable partial/full outflow in its actual recording period and method. Each amount is bounded by its original receipt; the write path enforces the aggregate ceiling. Approval alone never contributes outflow. See [whole-branch review implementation](whole-branch-review.md) for multiple-refund reconciliation.
+
 ## Periods and filters
 
 Both selected dates are inclusive UTC calendar days: `[fromDate 00:00Z, dayAfterThroughDate 00:00Z)`. The current day is partial. Dates are independent of business time zone and scheduled appointment date. Defaults cover the last 30 UTC dates; any valid date range can be selected.
@@ -61,7 +63,7 @@ The wrapper completed without a dedicated-development-identity cleanup error. Fi
 
 After the focused run finished, merged latest integration `0d5bdee` (#29 deliberate customer history) at merge `7563a80`. The sole conflict was two append-only, disjoint CSS blocks: both `.finance-amounts` and `.customer-history` selectors were preserved verbatim. Generated APIs include both modules; the additive customer association tables, appointment business index and hosted smoke-cleanup refusal guards were retained. The merge changes no report implementation, owner report route/navigation allowlist, source financial writes or report indexes. Consequently passing financial/browser workflows were not repeated solely for this additive merge; final root and Convex TypeScript and whitespace checks cover the integrated tree.
 
-Final integration check: #18 delivery agreements/final charges have not landed at `0d5bdee`. The explicit follow-up remains to reconcile final agreed delivery charges and unresolved quotations when #18 integrates; this report currently covers real saved pickup totals and never invents delivery agreements or receipts. This is the remaining dependency, not verified delivery support. Full receipts/refunds, integer INR paise, bounded exact reporting, explicitly unavailable oversized selections and missing in-store merchandise coverage remain deliberate Basic limits. No live external money transfer or human business pilot was performed.
+Final integration check: #18 delivery agreements/final charges have not landed at `0d5bdee`. The explicit follow-up remains to reconcile final agreed delivery charges and unresolved quotations when #18 integrates; this report currently covers real saved pickup totals and never invents delivery agreements or receipts. This is the remaining dependency, not verified delivery support. The then-current full receipts/refunds (order refunds later expanded in [step 7](whole-branch-review.md)), integer INR paise, bounded exact reporting, explicitly unavailable oversized selections and missing in-store merchandise coverage remain deliberate Basic limits. No live external money transfer or human business pilot was performed.
 
 
 ## #18 delivery integration

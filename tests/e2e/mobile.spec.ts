@@ -56,7 +56,7 @@ test('phone overview exposes relevant metrics, exact inquiry review and private 
     await page.getByRole('button', { name: 'Mark reviewed', exact: true }).tap();
     await expect(page.getByText('Inquiry reviewed.', { exact: true })).toBeVisible();
     await page.goto(`/dashboard/${shop.businessId}`);
-    await expect(attention.getByText('No attention items in this snapshot.', { exact: true })).toBeVisible();
+    await expect(attention.getByText('No attention items.', { exact: true })).toBeVisible();
     const previewLink = overview.getByRole('link', { name: 'Website preview', exact: true });
     await touchTarget(previewLink); await previewLink.focus(); await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/dashboard/${shop.businessId}/preview`);

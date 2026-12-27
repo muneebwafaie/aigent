@@ -24,4 +24,4 @@ export const inquirySubmissions = defineTable({
   definition: formDefinitionValidator, revision: v.number(),
   answers: v.array(formAnswerValidator),
   reviewedAt: v.optional(v.number()), reviewedBy: v.optional(v.id('identities')),
-}).index('by_business', ['businessId']).index('by_business_form', ['businessId', 'formId']);
+}).index('activity_reviewedAt', ['businessId', 'reviewedAt']).index('by_business', ['businessId']).index('by_business_form', ['businessId', 'formId']);

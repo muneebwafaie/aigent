@@ -91,7 +91,7 @@ export const report = query({
           if (!matches(refund)) continue;
           const order = await ctx.db.get('orders', refund.orderId); owned(order);
           const receipt = await ctx.db.get('orderReceipts', refund.receiptId); owned(receipt);
-          if (receipt!.orderId !== order!._id || receipt!.source !== refund.source || order!.source !== refund.source || receipt!.amountPaise !== refund.amountPaise) throw new Unavailable();
+          if (receipt!.orderId !== order!._id || receipt!.source !== refund.source || order!.source !== refund.source || refund.amountPaise < 1 || refund.amountPaise > receipt!.amountPaise) throw new Unavailable();
           orders.refundedPaise = add(orders.refundedPaise, refund.amountPaise);
         }
       }

@@ -59,11 +59,11 @@ export const save = mutation({
     const id = productId ?? await ctx.db.insert('products', { businessId, draft: { name: '', description: '', photoIds: [], variantIds: [] }, revision: 0, isPublished: false, updatedAt: Date.now() });
     const variantIds = [];
     for (const variant of variants) {
-      const fields = { size: variant.size.trim(), color: variant.color.trim(), priceOverridePaise: variant.priceOverridePaise };
+      const fields = { matchingOptions: JSON.stringify([variant.size.trim().toLowerCase(), variant.color.trim().toLowerCase()]), size: variant.size.trim(), color: variant.color.trim(), priceOverridePaise: variant.priceOverridePaise };
       if (variant.id) { await ctx.db.patch('productVariants', variant.id, fields); variantIds.push(variant.id); }
       else variantIds.push(await ctx.db.insert('productVariants', { businessId, productId: id, ...fields }));
     }
-    await ctx.db.patch('products', id, { draft: { name, description, pricePaise, photoIds, variantIds }, revision: (product?.revision ?? 0) + 1, reviewedRevision: undefined, updatedAt: Date.now() });
+    await ctx.db.patch('products', id, { matchingName: name.toLowerCase(), draft: { name, description, pricePaise, photoIds, variantIds }, revision: (product?.revision ?? 0) + 1, reviewedRevision: undefined, updatedAt: Date.now() });
     return draftDetails(ctx, businessId, id);
   },
 });
@@ -156,7 +156,7 @@ export const createPhotoDrafts = mutation({
     }
     const created: ProductRevision[] = [];
     for (const group of groups) {
-      const productId = await ctx.db.insert('products', { businessId, draft: { name: group.name.trim(), description: '', photoIds: group.photoIds, variantIds: [] }, revision: 1, isPublished: false, updatedAt: Date.now() });
+      const productId = await ctx.db.insert('products', { businessId, matchingName: group.name.trim().toLowerCase(), draft: { name: group.name.trim(), description: '', photoIds: group.photoIds, variantIds: [] }, revision: 1, isPublished: false, updatedAt: Date.now() });
       created.push({ productId, revision: 1 });
     }
     return created;
@@ -201,7 +201,7 @@ export const regroupPhotos = mutation({
     if (to) {
       targetId = to._id;
       await ctx.db.patch('products', to._id, { draft: { ...to.draft, photoIds: targetPhotos }, revision: to.revision + 1, reviewedRevision: undefined, updatedAt: Date.now() });
-    } else targetId = await ctx.db.insert('products', { businessId, draft: { name: newName!.trim(), description: '', photoIds: targetPhotos, variantIds: [] }, revision: 1, isPublished: false, updatedAt: Date.now() });
+    } else targetId = await ctx.db.insert('products', { businessId, matchingName: newName!.trim().toLowerCase(), draft: { name: newName!.trim(), description: '', photoIds: targetPhotos, variantIds: [] }, revision: 1, isPublished: false, updatedAt: Date.now() });
     return { source: await draftDetails(ctx, businessId, from._id), target: await draftDetails(ctx, businessId, targetId) };
   },
 });

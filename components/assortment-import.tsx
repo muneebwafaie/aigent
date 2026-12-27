@@ -20,7 +20,7 @@ export function OwnerAssortmentImport({ businessId, importId }: { businessId: st
 
 function ImportAssortment({ businessId, importId }: { businessId: Id<'businesses'>; importId?: Id<'assortmentImports'> }) {
   const business = useQuery(api.workspaces.get, { businessId });
-  const preview = useMutation(api.assortmentImports.preview);
+  const preview = useMutation(api.assortmentImports.preview), prepare = useMutation(api.assortmentImports.prepareMatching);
   const router = useRouter();
   const [csv, setCsv] = useState('');
   const [headers, setHeaders] = useState<string[]>([]);
@@ -36,6 +36,7 @@ function ImportAssortment({ businessId, importId }: { businessId: Id<'businesses
     <p>Blank optional content keeps existing values. Use “inherit” to remove a price override. Photos and omitted variants are retained. Products remain private drafts until separate product review and publication.</p>
     <p>Online total means the TOTAL set aside for website sales, including committed units. It is never an additive restock. Shop stock is outside this count.</p>
     <form className="card" onSubmit={async event => { event.preventDefault(); setBusy(true); setError(''); try {
+      while (!(await prepare({ businessId })).done) { /* bounded legacy identity batches */ }
       const id = await preview({ businessId, csv, mapping });
       router.push(`/dashboard/${businessId}/products/import?preview=${id}`);
     } catch (error) { setError(failure(error)); setBusy(false); } }}>

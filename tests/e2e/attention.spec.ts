@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
+import type { FunctionReturnType } from 'convex/server';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { setAppointmentClock } from './appointment-clock';
@@ -80,10 +81,11 @@ test('an old pending order opens its exact owner actions and resolved work stays
   const owner = await prepare(page, 'attention-orders.localhost');
   const stock = await merchandise(page, owner);
   const first = await stock.request('Earliest owner action');
-  for (let i = 0; i < 21; i++) {
+  for (let i = 0; i < 51; i++) {
     const later = await stock.request(`Later ${i}`);
     await owner.client.mutation(api.orders.reject, { businessId: owner.businessId, orderId: later.orderId, reason: 'No longer needed' });
   }
+  expect((await owner.client.query(api.businessActivity.snapshot, { businessId: owner.businessId, currentMinute: now })).attention.some(item => item.id === `order-${first.orderId}`)).toBe(true);
   await page.goto(`/dashboard/${owner.businessId}/activity`);
   const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
   const item = attention.getByRole('article', { name: `Attention order-${first.orderId}`, exact: true });
@@ -130,7 +132,7 @@ test('delivery agreement, cancellation, return and refund remain separate attent
   await order.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
   await expect(order).toContainText('Cancellation: confirmed');
   await page.goto(`/dashboard/${businessId}/activity`);
-  await expect(item).toContainText('Review full external refund');
+  await expect(item).toContainText('Review external refund');
   await owner.client.mutation(api.orderAdjustments.approveRefund, { ...ref, receiptId: receipt.receiptId, amountPaise: 127550, reason: 'Approved separately', operationId: crypto.randomUUID() });
   await expect(item).toContainText('Record approved external refund');
   let snapshot = await owner.client.query(api.businessActivity.snapshot, { businessId, currentMinute: Date.now() });
@@ -162,7 +164,7 @@ test('delivery agreement, cancellation, return and refund remain separate attent
   await activity.getByLabel('Activity type', { exact: true }).selectOption('order');
   await activity.getByLabel('From date (UTC)', { exact: true }).fill('2020-01-01');
   await activity.getByLabel('Through date (UTC)', { exact: true }).fill('2020-01-01');
-  await expect(activity.getByText('No recorded events match in this snapshot.', { exact: true })).toBeVisible();
+  await expect(activity.getByText('No recorded events match in the loaded history.', { exact: true })).toBeVisible();
 });
 
 const now = Date.parse('2030-01-07T03:30:00Z');
@@ -182,7 +184,7 @@ test('actual appointment conflicts survive acknowledgement and exact older recor
   const owner = await prepare(page, 'attention-appointments.localhost'), schedule = await scheduling(owner);
   const appointmentId = await schedule.book('Attention client'), reference = { businessId: owner.businessId, appointmentId };
   await schedule.book('Other protected client', 'walk-in');
-  for (let i = 0; i < 21; i++) {
+  for (let i = 0; i < 51; i++) {
     const later = await schedule.book(`Later cancelled ${i}`, 'walk-in', '2030-01-07T11:00');
     await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: later, expectedVersion: 0 });
   }
@@ -231,7 +233,13 @@ test('actual appointment conflicts survive acknowledgement and exact older recor
     await owner.client.mutation(api.appointmentPayments.recordRefund, { ...reference, receiptId, requestKey: crypto.randomUUID(), amountPaise: 45000, method: 'upi', note: 'PRIVATE refund finance', ownerApproved: true });
     await expect(item).toHaveCount(0);
     snapshot = await owner.client.query(api.businessActivity.snapshot, { businessId: owner.businessId, currentMinute: now + 60000 });
-    expect(snapshot.events.filter(event => event.source === 'phone').map(event => event.event)).toEqual(expect.arrayContaining(['Appointment confirmed', 'Appointment cancelled', 'External appointment receipt recorded', 'External appointment refund recorded', 'Appointment rescheduled']));
+    const phoneEvents: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const result: FunctionReturnType<typeof api.businessActivity.history> = await owner.client.query(api.businessActivity.history, { businessId: owner.businessId, kind: 'appointment', source: 'phone', paginationOpts: { numItems: 20, cursor } });
+      phoneEvents.push(...result.page.map(event => event.event)); cursor = result.isDone ? null : result.continueCursor;
+    } while (cursor);
+    expect(phoneEvents).toEqual(expect.arrayContaining(['Appointment confirmed', 'Appointment cancelled', 'External appointment receipt recorded', 'External appointment refund recorded', 'Appointment rescheduled']));
     expect(JSON.stringify(snapshot)).not.toMatch(/PRIVATE|tokenHash|operationId|reviewKey|recordedBy|contact|note/);
     const activity = page.getByRole('region', { name: 'Business activity', exact: true });
     await activity.getByLabel('Activity source', { exact: true }).selectOption('phone');
@@ -245,7 +253,12 @@ test('zero allocation and a withdrawn pending request reach exact older stock ac
   test.setTimeout(120000);
   const owner = await prepare(page, 'attention-stock.localhost'), stock = await merchandise(page, owner);
   const pending = await stock.request('Pending stock decision');
-  for (let i = 0; i < 21; i++) await owner.client.mutation(api.products.save, { businessId: owner.businessId, name: `Later draft ${i}`, description: '', variants: [] });
+  for (let i = 0; i < 51; i++) {
+    const product = await owner.client.mutation(api.products.save, { businessId: owner.businessId, name: `Later healthy listing ${i}`, description: 'Available merchandise', pricePaise: 120050, photoIds: stock.product.photoIds, variants: [{ size: 'M', color: 'Blue' }] });
+    await owner.client.mutation(api.stock.adjust, { businessId: owner.businessId, productId: product.productId, variantId: product.variants[0].id, reason: 'opening', quantity: 1, note: 'Healthy allocation', expectedRevision: 0, operationId: crypto.randomUUID() });
+    await owner.client.mutation(api.products.review, { businessId: owner.businessId, productId: product.productId });
+    await owner.client.mutation(api.products.publish, { businessId: owner.businessId, productId: product.productId, revision: product.revision });
+  }
   await owner.client.mutation(api.stock.adjust, { ...stock.reference, reason: 'correction', quantity: 0, note: 'None left allocated', operationId: crypto.randomUUID(), expectedRevision: 1 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/dashboard/${owner.businessId}/activity`);
@@ -294,6 +307,9 @@ test('attention and exact source reads independently reject foreign businesses, 
     const reviewArgs = { businessId: owner.businessId, formId: owner.formId, submissionId };
     async function denied(client: ConvexHttpClient) {
       await expect(client.query(api.businessActivity.snapshot, snapshotArgs)).rejects.toThrow(/Sign in again|unavailable/);
+      await expect(client.mutation(api.businessActivity.prepare, { businessId: owner.businessId })).rejects.toThrow(/Sign in again|unavailable/);
+      await expect(client.query(api.businessActivity.attention, { ...snapshotArgs, paginationOpts: { numItems: 20, cursor: null } })).rejects.toThrow(/Sign in again|unavailable/);
+      await expect(client.query(api.businessActivity.history, { businessId: owner.businessId, paginationOpts: { numItems: 20, cursor: null } })).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.query(api.orders.ownerGet, orderArgs)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.query(api.appointments.ownerGet, bookingArgs)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.query(api.appointmentChanges.history, { ...bookingArgs, paginationOpts: { numItems: 20, cursor: null } })).rejects.toThrow(/Sign in again|unavailable/);
@@ -331,42 +347,114 @@ test('attention and exact source reads independently reject foreign businesses, 
   } finally { await context.close(); await outsiderContext.close(); }
 });
 
-test('bounded attention discloses omitted work and activity filters hide irrelevant capabilities without claiming completion', async ({ page }) => {
+test('unresolved inquiry work continues beyond the first backend page without showing irrelevant capabilities', async ({ page }) => {
   test.setTimeout(120000);
   const owner = await prepare(page, 'attention-bounds.localhost');
   await owner.client.mutation(api.capabilities.save, { businessId: owner.businessId, capabilities: { commerce: false, appointments: false, forms: true } });
   const preview = await owner.client.mutation(api.capabilities.preview, { businessId: owner.businessId });
   await owner.client.mutation(api.capabilities.approve, { businessId: owner.businessId, revision: preview.revision });
   await owner.client.mutation(api.sites.publish, { businessId: owner.businessId });
-  await owner.inquire('Earliest inquiry beyond the snapshot');
-  await Promise.all(Array.from({ length: 51 }, (_, i) => owner.inquire(`Later bounded inquiry ${i}`)));
-  const args = { businessId: owner.businessId, currentMinute: now };
-  const snapshot = await owner.client.query(api.businessActivity.snapshot, args);
-  expect(snapshot.complete).toBe(false); expect(snapshot.attention).toHaveLength(50);
-  expect(await owner.client.query(api.businessActivity.snapshot, args)).toEqual(snapshot);
-  expect(snapshot.events.every((event, i, all) => i === 0 || all[i - 1].at >= event.at)).toBe(true);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/dashboard/${owner.businessId}/activity`);
-  await expect(page.getByRole('status').filter({ hasText: 'Incomplete view: older work and events may be absent.' })).toBeVisible();
+  await owner.inquire('Earliest inquiry beyond the first page');
+  const oldest = (await owner.client.query(api.forms.listSubmissions, { businessId: owner.businessId, formId: owner.formId, paginationOpts: { numItems: 1, cursor: null } })).page[0];
+  for (let i = 0; i < 51; i++) await owner.inquire(`Later unresolved inquiry ${i}`);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/dashboard/${owner.businessId}/activity`);
   const activity = page.getByRole('region', { name: 'Business activity', exact: true });
-  expect(await activity.getByLabel('Activity type', { exact: true }).locator('option').allTextContents()).toEqual(['All relevant types', 'Inquiries']);
+  await expect(activity.getByLabel('Activity type', { exact: true }).locator('option')).toHaveText(['All relevant types', 'Inquiries']);
   await expect(page.getByRole('link', { name: 'All order requests', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'All appointment records', exact: true })).toHaveCount(0);
-  const source = await owner.client.query(api.forms.listSubmissions, { businessId: owner.businessId, formId: owner.formId, paginationOpts: { numItems: 50, cursor: null } });
-  for (const item of source.page) await owner.client.mutation(api.forms.markReviewed, { businessId: owner.businessId, formId: owner.formId, submissionId: item.submissionId });
   const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
-  await expect(attention.getByText('No attention items in this snapshot.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Incomplete view:' })).toBeVisible();
-  await page.goto(`/dashboard/${owner.businessId}`);
-  const overview = page.getByRole('region', { name: 'Business overview', exact: true });
-  await expect(overview.getByRole('region', { name: 'Needs attention', exact: true })).toContainText('No attention items in this snapshot.');
-  await expect(overview.getByRole('status').filter({ hasText: 'Incomplete view:' })).toBeVisible();
-  await overview.getByRole('link', { name: 'All inquiry responses', exact: true }).click();
-  await page.getByRole('link', { name: 'Alteration inquiry', exact: true }).click();
-  await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Review submission', exact: true })).toHaveCount(40);
-  await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Review submission', exact: true })).toHaveCount(52);
-  await page.getByRole('link', { name: 'Review submission', exact: true }).last().click();
-  await expect(page.getByText('Earliest inquiry beyond the snapshot', { exact: true })).toBeVisible();
+  await expect(attention.getByRole('article')).toHaveCount(20);
+  await attention.getByRole('button', { name: 'Show more attention items', exact: true }).click();
+  await expect(attention.getByRole('article')).toHaveCount(40);
+  await attention.getByRole('button', { name: 'Show more attention items', exact: true }).click();
+  await expect(attention.getByRole('article')).toHaveCount(52);
+  const item = attention.getByRole('article', { name: `Attention inquiry-${oldest.submissionId}`, exact: true });
+  await item.getByRole('link', { name: 'Open record', exact: true }).click();
+  await expect(page.getByText('Earliest inquiry beyond the first page', { exact: true })).toBeVisible();
+});
+
+test('older unreviewed inquiries stay actionable and backend history continuation returns every exact action', async ({ page }) => {
+  test.setTimeout(120000);
+  const owner = await prepare(page, 'attention-history-continuation.localhost');
+  await owner.inquire('Old unresolved inquiry');
+  const scope = { businessId: owner.businessId, formId: owner.formId };
+  const oldest = (await owner.client.query(api.forms.listSubmissions, { ...scope, paginationOpts: { numItems: 1, cursor: null } })).page[0];
+  const expected = new Set([`inquiry-${oldest.submissionId}-received`]);
+  for (let i = 0; i < 51; i++) {
+    await owner.inquire(`Already resolved inquiry ${i}`);
+    const row = (await owner.client.query(api.forms.listSubmissions, { ...scope, paginationOpts: { numItems: 1, cursor: null } })).page[0];
+    await owner.client.mutation(api.forms.markReviewed, { ...scope, submissionId: row.submissionId });
+    expected.add(`inquiry-${row.submissionId}-received`); expected.add(`inquiry-${row.submissionId}-reviewed`);
+  }
+  const snapshot = await owner.client.query(api.businessActivity.snapshot, { businessId: owner.businessId, currentMinute: now });
+  expect(snapshot.attention.filter(row => row.kind === 'inquiry').map(row => row.id)).toEqual([`inquiry-${oldest.submissionId}`]);
+  let cursor: string | null = null;
+  const ids: string[] = [], timestamps: number[] = [];
+  do {
+    const result: FunctionReturnType<typeof api.businessActivity.history> = await owner.client.query(api.businessActivity.history, { businessId: owner.businessId, kind: 'inquiry', source: 'website', paginationOpts: { numItems: 7, cursor } });
+    ids.push(...result.page.map(row => row.id)); timestamps.push(...result.page.map(row => row.at));
+    cursor = result.isDone ? null : result.continueCursor;
+    expect(ids.length).toBeLessThanOrEqual(103);
+  } while (cursor);
+  expect(new Set(ids)).toEqual(expected); expect(ids).toHaveLength(103);
+  expect(timestamps.every((at, i) => i === 0 || timestamps[i - 1] >= at)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/dashboard/${owner.businessId}/activity`);
+  const item = page.getByRole('article', { name: `Attention inquiry-${oldest.submissionId}`, exact: true });
+  await item.getByRole('link', { name: 'Open record', exact: true }).click();
+  await page.getByRole('button', { name: 'Mark reviewed', exact: true }).click();
+  await expect(page.getByText('Inquiry reviewed.', { exact: true })).toBeVisible();
+  await page.goto(`/dashboard/${owner.businessId}/activity`);
+  await expect(item).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toContainText('No attention items.');
+  expect(await owner.client.query(api.businessActivity.history, { businessId: owner.businessId, kind: 'inquiry', source: 'website', paginationOpts: { numItems: 7, cursor: null } }).then(result => result.page.some(row => row.id === `inquiry-${oldest.submissionId}-reviewed`))).toBe(true);
+});
+
+test('historical dates find an older appointment action beyond fifty newer resolved records on a phone', async ({ page }) => {
+  test.setTimeout(150000);
+  const owner = await prepare(page, 'attention-historical-date.localhost'), schedule = await scheduling(owner);
+  const first = await schedule.book('January seventh booking');
+  clockChanged = true; await setAppointmentClock('2030-01-08T03:30:00Z');
+  const expected = new Set<string>();
+  for (let i = 0; i < 51; i++) {
+    const later = await schedule.book(`January eighth cancelled ${i}`, 'phone', '2030-01-08T10:00');
+    await owner.client.mutation(api.appointmentChanges.ownerCancel, { businessId: owner.businessId, appointmentId: later, expectedVersion: 0 });
+    expected.add(`appointment-${later}-confirmed`); expected.add(`appointment-${later}-cancelled`);
+  }
+  let cursor: string | null = null;
+  const actions: string[] = [];
+  do {
+    const result: FunctionReturnType<typeof api.businessActivity.history> = await owner.client.query(api.businessActivity.history, { businessId: owner.businessId, kind: 'appointment', source: 'phone', from: Date.parse('2030-01-08T00:00:00Z'), through: Date.parse('2030-01-09T00:00:00Z'), paginationOpts: { numItems: 7, cursor } });
+    actions.push(...result.page.map(row => row.id)); cursor = result.isDone ? null : result.continueCursor;
+    expect(actions.length).toBeLessThanOrEqual(102);
+  } while (cursor);
+  expect(actions).toHaveLength(102); expect(new Set(actions)).toEqual(expected);
+  const history = await owner.client.query(api.businessActivity.history, { businessId: owner.businessId, kind: 'appointment', source: 'phone', from: Date.parse('2030-01-07T00:00:00Z'), through: Date.parse('2030-01-08T00:00:00Z'), paginationOpts: { numItems: 20, cursor: null } });
+  expect(history.page.map(row => row.id)).toEqual([`appointment-${first}-confirmed`]); expect(history.isDone).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/dashboard/${owner.businessId}/activity`);
+  const activity = page.getByRole('region', { name: 'Business activity', exact: true });
+  await activity.getByLabel('Activity type', { exact: true }).selectOption('appointment');
+  await activity.getByLabel('Activity source', { exact: true }).selectOption('phone');
+  await activity.getByLabel('From date (UTC)', { exact: true }).fill('2030-01-07');
+  await activity.getByLabel('Through date (UTC)', { exact: true }).fill('2030-01-07');
+  const event = activity.getByRole('article', { name: `Activity appointment-${first}-confirmed`, exact: true });
+  await expect(event).toBeVisible();
+  await event.getByRole('link', { name: 'Open record', exact: true }).click();
+  await expect(page.getByRole('article', { name: 'Appointment for January seventh booking', exact: true })).toBeVisible();
+});
+
+
+test('uninitialized stock attention continues inside a hundred-variant product without skipping later variants', async ({ page }) => {
+  test.setTimeout(120000);
+  const owner = await prepare(page, 'attention-many-variants.localhost'), stock = await merchandise(page, owner);
+  const product = await owner.client.mutation(api.products.save, { businessId: owner.businessId, name: 'Hundred variants without allocation', description: 'Allocate each intended variant', pricePaise: 10000, photoIds: stock.product.photoIds, variants: Array.from({ length: 100 }, (_, i) => ({ size: `Size ${i}`, color: 'Blue' })) });
+  await owner.client.mutation(api.products.review, { businessId: owner.businessId, productId: product.productId });
+  await owner.client.mutation(api.products.publish, { businessId: owner.businessId, productId: product.productId, revision: product.revision });
+  const expected = new Set(product.variants.map(variant => `stock-${variant.id}`)), found: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const result: FunctionReturnType<typeof api.businessActivity.attention> = await owner.client.query(api.businessActivity.attention, { businessId: owner.businessId, currentMinute: now, paginationOpts: { numItems: 7, cursor } });
+    found.push(...result.page.map(row => row.id)); cursor = result.isDone ? null : result.continueCursor;
+    expect(found.length).toBeLessThanOrEqual(100);
+  } while (cursor);
+  expect(found).toHaveLength(100); expect(new Set(found)).toEqual(expected);
 });

@@ -8,6 +8,7 @@ import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
 
 import { customerAssociations, customerAssociationChanges } from './lib/customerHistorySchema';
+import { orderReturnActions, orderRefundApprovals, orderRefundApprovalUsage, orderMoneyReviews } from './lib/orderReturnSchema';
 import { orderRefunds } from './lib/orderRefundSchema';
 import { orders, orderSettings, orderReceipts } from './lib/orderSchema';
 import { orderDeliveryQuotes, orderDeliveryAgreements } from './lib/orderDelivery';
@@ -27,22 +28,22 @@ export default defineSchema({
     businessId: v.id('businesses'), appointmentId: v.id('appointments'),
     fromStartsAt: v.number(), startsAt: v.number(), changedAt: v.number(),
     actor: v.union(v.literal('owner'), v.literal('visitor')),
-  }).index('by_business', ['businessId']).index('by_appointment', ['businessId', 'appointmentId']),
-  orders, orderSettings, orderReceipts, orderRefunds,
+  }).index('activity_changedAt', ['businessId', 'changedAt']).index('by_business', ['businessId']).index('by_appointment', ['businessId', 'appointmentId']),
+  orders, orderSettings, orderReceipts, orderRefunds, orderReturnActions, orderRefundApprovals, orderRefundApprovalUsage, orderMoneyReviews,
   orderDeliveryQuotes, orderDeliveryAgreements,
   inquiryForms, inquirySubmissions,
   products: defineTable({
-    businessId: v.id('businesses'), draft: productDraftValidator,
+    businessId: v.id('businesses'), matchingName: v.optional(v.string()), draft: productDraftValidator,
     revision: v.number(), reviewedRevision: v.optional(v.number()), updatedAt: v.number(),
     isPublished: v.boolean(), published: v.optional(publishedProductValidator), publishedRevision: v.optional(v.number()),
-  }).index('by_business', ['businessId']).index('by_business_published', ['businessId', 'isPublished']),
+  }).index('by_business_name', ['businessId', 'matchingName']).index('by_business', ['businessId']).index('by_business_published', ['businessId', 'isPublished']),
   productPhotoReferences: defineTable({
     businessId: v.id('businesses'), productId: v.id('products'), mediaId: v.id('media'),
   }).index('by_product', ['productId']).index('by_business_media', ['businessId', 'mediaId']),
   productVariants: defineTable({
     businessId: v.id('businesses'), productId: v.id('products'),
-    size: v.string(), color: v.string(), priceOverridePaise: v.optional(v.number()),
-  }).index('by_product', ['productId']),
+    size: v.string(), color: v.string(), matchingOptions: v.optional(v.string()), priceOverridePaise: v.optional(v.number()),
+  }).index('by_product', ['productId']).index('by_product_options', ['productId', 'matchingOptions']).index('by_business_options', ['businessId', 'matchingOptions']),
   appointmentSettings: defineTable({ businessId: v.id('businesses'), model: v.union(v.literal('capacity'), v.literal('staff')), ...settingsFields }).index('by_business', ['businessId']),
   appointmentAvailability: defineTable(blockFields).index('by_business', ['businessId']),
   appointmentStaff: defineTable({ businessId: v.id('businesses'), name: v.string(), active: v.boolean(),
@@ -60,7 +61,7 @@ export default defineSchema({
     startsAt: v.number(), serviceEndsAt: v.number(), protectedEndsAt: v.number(),
     visitorName: v.optional(v.string()), phone: v.optional(v.string()), confirmedAt: v.number(), tokenHash: v.optional(v.string()),
     bookingPolicy: v.optional(bookingPolicyValidator),
-  }).index('by_business', ['businessId']).index('by_business_start', ['businessId', 'startsAt']).index('by_business_source', ['businessId', 'source']),
+  }).index('activity_confirmedAt', ['businessId', 'confirmedAt']).index('activity_cancelledAt', ['businessId', 'cancelledAt']).index('activity_attendanceRecordedAt', ['businessId', 'attendanceRecordedAt']).index('by_business_status', ['businessId', 'status']).index('by_business_status_start', ['businessId', 'status', 'startsAt']).index('by_business', ['businessId']).index('by_business_start', ['businessId', 'startsAt']).index('by_business_source', ['businessId', 'source']),
   appointmentMoney: defineTable({
     businessId: v.id('businesses'), appointmentId: v.id('appointments'), kind: v.union(v.literal('receipt'), v.literal('refund')),
     receiptId: v.optional(v.id('appointmentMoney')), ownerApproved: v.optional(v.literal(true)),

@@ -4,8 +4,8 @@ import { v } from 'convex/values';
 export const stockReason = v.union(v.literal('opening'), v.literal('restock'), v.literal('damage'), v.literal('correction'));
 export const onlineStockBalances = defineTable({
   businessId: v.id('businesses'), productId: v.id('products'), variantId: v.id('productVariants'),
-  location: v.literal('ONLINE'), allocatedQuantity: v.number(), committedQuantity: v.number(), revision: v.number(),
-}).index('by_variant', ['variantId']);
+  location: v.literal('ONLINE'), allocatedQuantity: v.number(), committedQuantity: v.number(), availableQuantity: v.optional(v.number()), revision: v.number(),
+}).index('by_variant', ['variantId']).index('by_business_available', ['businessId', 'availableQuantity']);
 export const onlineStockMovements = defineTable({
   businessId: v.id('businesses'), productId: v.id('products'), variantId: v.id('productVariants'),
   location: v.literal('ONLINE'), actorId: v.id('identities'),

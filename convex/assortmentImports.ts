@@ -8,16 +8,42 @@ import { ownedMedia } from './lib/mediaAccess';
 
 type Context = QueryCtx | MutationCtx;
 type Row = Doc<'assortmentImports'>['rows'][number];
-const matchingLimit = 'Matching limit reached. Split this import or use the product editor.';
 const normalize = (value: string) => value.trim().toLowerCase();
 const options = (size: string, color: string) => JSON.stringify([normalize(size), normalize(color)]);
-async function catalog(ctx: Context, businessId: Id<'businesses'>) {
-  const products = await ctx.db.query('products').withIndex('by_business', q => q.eq('businessId', businessId)).take(501);
-  if (products.length > 500) throw new ConvexError('Import matching supports up to 500 existing products. No changes were made.');
-  return { products, version: JSON.stringify(products.map(p => [p._id, p.revision, p.publishedRevision ?? null])) };
+// Only legacy identities need preparation. Each call advances an indexed bounded
+// batch; the upload UI continues until ready, independent of catalog size.
+export const prepareMatching = mutation({
+  args: { businessId: v.id('businesses') },
+  handler: async (ctx, { businessId }) => {
+    await requireOwner(ctx, businessId);
+    const products = await ctx.db.query('products').withIndex('by_business_name', q => q.eq('businessId', businessId).eq('matchingName', undefined)).take(100);
+    for (const product of products) await ctx.db.patch('products', product._id, { matchingName: normalize(product.draft.name) });
+    const variants = await ctx.db.query('productVariants').withIndex('by_business_options', q => q.eq('businessId', businessId).eq('matchingOptions', undefined)).take(100);
+    for (const variant of variants) await ctx.db.patch('productVariants', variant._id, { matchingOptions: options(variant.size, variant.color) });
+    return { done: products.length < 100 && variants.length < 100 };
+  },
+});
+async function nameCandidates(ctx: Context, businessId: Id<'businesses'>, name: string) {
+  if (await ctx.db.query('products').withIndex('by_business_name', q => q.eq('businessId', businessId).eq('matchingName', undefined)).first()) throw new ConvexError('Prepare existing matching identities before previewing name matches. Reopen the import upload.');
+  // Two matches suffice to prove ambiguity. Never read an entire assortment.
+  return ctx.db.query('products').withIndex('by_business_name', q => q.eq('businessId', businessId).eq('matchingName', normalize(name))).take(2);
+}
+async function matchingVersion(ctx: Context, businessId: Id<'businesses'>, rows: ReturnType<typeof mappedAssortment>) {
+  const observations = [];
+  for (const row of rows) {
+    const productKey = await ctx.db.query('assortmentProductKeys').withIndex('by_business_key', q => q.eq('businessId', businessId).eq('key', row.product_key)).unique();
+    const variantKey = await ctx.db.query('assortmentVariantKeys').withIndex('by_business_key', q => q.eq('businessId', businessId).eq('productKey', row.product_key).eq('key', row.variant_key)).unique();
+    const productId = row.product_id ? ctx.db.normalizeId('products', row.product_id) : null;
+    const variantId = row.variant_id ? ctx.db.normalizeId('productVariants', row.variant_id) : null;
+    const variant = variantId ? await ctx.db.get('productVariants', variantId) : null;
+    const target = productKey?.productId ?? productId ?? variant?.productId;
+    const products = target ? [await ctx.db.get('products', target)] : await nameCandidates(ctx, businessId, row.name);
+    observations.push([productKey?._id ?? null, variantKey?._id ?? null, products.map(p => p?.businessId === businessId ? [p._id, p.revision, p.publishedRevision ?? null] : null)]);
+  }
+  return JSON.stringify(observations);
 }
 async function stale(ctx: Context, batch: Doc<'assortmentImports'>) {
-  if ((await catalog(ctx, batch.businessId)).version !== batch.catalogVersion) return true;
+  if (await matchingVersion(ctx, batch.businessId, mappedAssortment(batch.csv, batch.mapping)) !== batch.catalogVersion) return true;
   for (const row of batch.rows) {
     if (row.variantId && row.productId && row.online_total && (row.kind === 'addition' || row.kind === 'match')) {
       const balance = await onlineBalance(ctx, { businessId: batch.businessId, productId: row.productId, variantId: row.variantId });
@@ -38,10 +64,9 @@ export const preview = mutation({
   handler: async (ctx, { businessId, csv, mapping }) => {
     await requireOwner(ctx, businessId);
     const input = mappedAssortment(csv, mapping);
-    const { products, version } = await catalog(ctx, businessId);
+    const version = await matchingVersion(ctx, businessId, input);
     const rows: Row[] = [];
     const variantCache = new Map<string, Doc<'productVariants'>[]>();
-    let variantsRead = 0;
     for (const { wrongColumns, ...source } of input) {
       const row: Row = { ...source, kind: 'invalid', reason: '', candidates: [], stock: balanceDetails(null) };
       rows.push(row);
@@ -64,7 +89,7 @@ export const preview = mutation({
         if (productBinding && explicitProductId && productBinding.productId !== explicitProductId || variantBinding && explicitVariantId && variantBinding.variantId !== explicitVariantId) throw new ConvexError('Reference conflicts with an accepted stable key.');
         let productId = productBinding?.productId ?? explicitProductId ?? explicitVariant?.productId;
         if (!productId) {
-          const candidates = products.filter(p => normalize(p.draft.name) === normalize(row.name));
+          const candidates = await nameCandidates(ctx, businessId, row.name);
           row.candidates = candidates.slice(0, 5).map(p => ({ productId: p._id, name: p.draft.name }));
           if (candidates.length > 1) { row.kind = 'ambiguous'; row.reason = 'Several products share this name. Correct the CSV with an explicit product ID.'; continue; }
           productId = candidates[0]?._id;
@@ -76,13 +101,14 @@ export const preview = mutation({
         let variantId = variantBinding?.variantId ?? explicitVariantId ?? undefined;
         if (product) {
           if (!variantCache.has(product._id)) {
-            const variants = await ctx.db.query('productVariants').withIndex('by_product', q => q.eq('productId', product._id)).take(501);
-            variantsRead += variants.length;
-            if (variants.length > 500 || variantsRead > 5000) throw new ConvexError(matchingLimit);
-            variantCache.set(product._id, variants);
+            const variants = await Promise.all(product.draft.variantIds.map(id => ctx.db.get('productVariants', id)));
+            if (variants.some(v => !v || v.businessId !== businessId || v.productId !== product._id)) throw new ConvexError('Variant reference unavailable to this product.');
+            variantCache.set(product._id, variants.filter((v): v is Doc<'productVariants'> => !!v));
           }
           if (!variantId) {
-            const candidates = variantCache.get(product._id)!.filter(v => options(v.size, v.color) === options(row.size, row.color));
+            const legacy = await ctx.db.query('productVariants').withIndex('by_product_options', q => q.eq('productId', product._id).eq('matchingOptions', undefined)).first();
+            if (legacy) throw new ConvexError('Prepare existing matching identities before matching retained options. Reopen the import upload.');
+            const candidates = await ctx.db.query('productVariants').withIndex('by_product_options', q => q.eq('productId', product._id).eq('matchingOptions', options(row.size, row.color))).take(2);
             if (candidates.length > 1) { row.kind = 'ambiguous'; row.reason = 'Several retained variants share these options. Supply an explicit variant ID.'; continue; }
             variantId = candidates[0]?._id;
           }
@@ -102,7 +128,6 @@ export const preview = mutation({
         row.reason = variantBinding ? 'Accepted stable keys identify this variant.' : variantId ? 'Existing product and variant proposed. Review the current values before updating.' : product ? 'New variant in an existing product; all other variants and photos are retained.' : 'New private product and variant.';
         if (variantId && product && !product.draft.variantIds.includes(variantId)) row.reason += ' This retained variant will be restored to the draft.';
       } catch (error) {
-        if (error instanceof ConvexError && error.data === matchingLimit) throw error;
         row.kind = 'invalid'; row.reason = error instanceof ConvexError && typeof error.data === 'string' ? error.data : 'Invalid row.';
         // Invalid references must not expose another business's records.
         row.productId = undefined; row.variantId = undefined; row.current = undefined; row.candidates = [];
@@ -166,7 +191,7 @@ export const apply = mutation({
       const variantBinding = await ctx.db.query('assortmentVariantKeys').withIndex('by_business_key', q => q.eq('businessId', businessId).eq('productKey', row.product_key).eq('key', row.variant_key)).unique();
       if (variantBinding && (variantBinding.productId !== productId || variantBinding.variantId !== variantId)) throw new ConvexError('Stable variant key changed. Refresh preview.');
       const variant = variantId ? (await ownedStockVariant(ctx, { businessId, productId, variantId })).variant : null;
-      const fields = { size: row.size, color: row.color, priceOverridePaise: row.price_override === 'inherit' ? undefined : importPrice(row.price_override) ?? variant?.priceOverridePaise };
+      const fields = { matchingOptions: options(row.size, row.color), size: row.size, color: row.color, priceOverridePaise: row.price_override === 'inherit' ? undefined : importPrice(row.price_override) ?? variant?.priceOverridePaise };
       // Reject a rename that collides with a retained draft option, including an unmentioned row.
       if (retainedVariants.some(other => other._id !== variantId && options(other.size, other.color) === options(fields.size, fields.color))) throw new ConvexError('Size/color conflicts with another draft variant. Correct the file.');
       if (variantId) await ctx.db.patch('productVariants', variantId, fields);
@@ -175,7 +200,7 @@ export const apply = mutation({
       const variantIds = product!.draft.variantIds.includes(variantId) ? product!.draft.variantIds : [...product!.draft.variantIds, variantId];
       if (variantIds.length > 100) throw new ConvexError('A product supports up to 100 draft variants. Split the product or edit its draft.');
       await ctx.db.patch('products', productId, {
-        draft: { ...product!.draft, name: row.name, description: row.description || product!.draft.description, pricePaise: importPrice(row.shared_price) ?? product!.draft.pricePaise, variantIds },
+        matchingName: normalize(row.name), draft: { ...product!.draft, name: row.name, description: row.description || product!.draft.description, pricePaise: importPrice(row.shared_price) ?? product!.draft.pricePaise, variantIds },
         revision: product!.revision + 1, reviewedRevision: undefined, updatedAt: Date.now(),
       });
       if (decision.stockReviewed) await adjustOnlineAllocation(ctx, {
