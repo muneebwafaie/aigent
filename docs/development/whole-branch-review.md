@@ -76,6 +76,22 @@ Final root TypeScript, Convex TypeScript and whitespace checks passed. Integrati
 
 All seven follow-up fixture directories were removed: `/tmp/aigent-e2e-XCM7IF`, `/tmp/aigent-e2e-HMVCbw`, `/tmp/aigent-e2e-9UQG1j`, `/tmp/aigent-e2e-ux42Ns`, `/tmp/aigent-e2e-GzmVng`, `/tmp/aigent-e2e-WRmW3l` and `/tmp/aigent-e2e-xRyJ94`. Safe PID/PPID/PGID/status/command-name metadata showed no surviving member of the seven recorded backend groups or either production Next group. Final launcher/native backend/worker `948208`/`948224`/`948348`, runner `948418`, Next group `948433` and server `948622` were absent. Port 3000 had no listener. Both production wrappers completed without a dedicated development-user deletion error. The earlier 17-fixture cleanup evidence remains above; no progressing test was cancelled.
 
+## Final merger correction: legacy approval followed by later cancellation
+
+Independent merger review of candidate `b6f58483b800153fa670945e1ecfa25a5763feb9` found one additional consistency edge. Confirming a later cancellation computed the indexed money-review flag without the new `cancellationResolvedAt`, while saving that timestamp on the same order. For an original legacy full-return/refund approval, the compatibility rule could therefore save a closed flag while the owner projection correctly computed an open review. Once actual returned goods closed, indexed attention omitted that unresolved financial work.
+
+The cancellation calculation now receives the exact same `resolvedAt`, status and operation identity persisted by its enclosing mutation. Original legacy approval and actual refund records keep their meaning; no additional refund or stock action is inferred. The public-API regression creates a full return, receipt, approval and actual refund using the old software on the disposable backend, upgrades and prepares its real indexes, confirms the later cancellation, and explicitly restocks the received unit. It checks agreement between the owner projection and actual attention, old approval/cancellation retries, the phone no-further-refund control, unchanged receipt/refund totals and exact stock.
+
+The first attempt never reached behavior because this checkout lacked the candidate's new `convex-helpers` dependency; disposable startup timed out and cleaned up. After `npm ci --ignore-scripts`, the production tracer passed setup and failed at missing indexed attention (**22.3-second journey; 37.5 seconds total**). After the one-expression timestamp fix, the same production command completed its optimized build and passed **2/2 in 30.2 seconds** (**21.7-second journey**):
+
+```sh
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e -- orders.spec.ts --grep 'a later paid cancellation after a legacy return approval'
+```
+
+Root and Convex TypeScript checks with incremental writes disabled and whitespace validation passed. This is a separate focused run; the earlier 53/56, 21/21, 15/16 and inquiry 2/2 evidence retains its original scope. Unchanged importer, stream continuation, selective return/refund ceilings and paired stock persistence paths retain the earlier reviewed implementation and evidence.
+
+All three merger fixture directories (`/tmp/aigent-e2e-oAjzuG`, `/tmp/aigent-e2e-LMUNG8`, `/tmp/aigent-e2e-31OgFJ`) were absent after cleanup. Safe PID/PPID/PGID/status/command-name checks found no remaining members of backend groups `950232`, `950559` or `951322`, nor the recorded Playwright/Next launchers. Port 3000 had no listener. The completed production wrappers reported no dedicated development-user deletion error. The timestamp correction, regression and this evidence form a follow-up commit on the original candidate, so the merged tree intentionally differs from `b6f58483` only in these three files.
+
 ## Remaining acceptance outside this software correction
 
 Hosted #7 HTTPS/cache, hosted Google/inbox, production authentication/configuration, restoration drill and final release approval remain separate existing release gates. No deployment/cutover is performed. All business journeys here are scripted; actual retailer assortment effort, human transactions/repeat use and subscription-offer outcomes remain unobserved. Deposits, partial payments, gateway payments/refunds, a shopper returns portal and notification providers remain excluded. Query pages and financial-report selections retain explicit technical byte/read budgets; history/work continuation is not replaced by a finite business-size cap or a documentation waiver.

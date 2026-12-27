@@ -53,7 +53,7 @@ export const resolveCancellation = mutation({
     const actor = await requireIdentity(ctx);
     if (!actor) throw new ConvexError('Sign in again to continue.');
     const resolvedAt = Date.now();
-    await ctx.db.patch('orders', orderId, { moneyReviewOpen: moneyReviewOpen({ ...order, cancellationStatus: status, cancellationOperationId: operationId }), cancellationMoneyWorkOpen: status === 'confirmed' && order.paymentStatus === 'paid' && (await refundTotals(ctx, order)).refundedPaise === 0, cancellationStatus: status, cancellationResolution: reason, cancellationResolvedAt: resolvedAt, cancellationResolvedBy: actor._id, cancellationOperationId: operationId });
+    await ctx.db.patch('orders', orderId, { moneyReviewOpen: moneyReviewOpen({ ...order, cancellationStatus: status, cancellationOperationId: operationId, cancellationResolvedAt: resolvedAt }), cancellationMoneyWorkOpen: status === 'confirmed' && order.paymentStatus === 'paid' && (await refundTotals(ctx, order)).refundedPaise === 0, cancellationStatus: status, cancellationResolution: reason, cancellationResolvedAt: resolvedAt, cancellationResolvedBy: actor._id, cancellationOperationId: operationId });
     return { resolvedAt };
   },
 });

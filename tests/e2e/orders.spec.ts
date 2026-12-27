@@ -1222,6 +1222,55 @@ test('recording the full receipt after goods disposition opens money review and 
   for (const variant of product.variants) expect(await client.query(api.stock.get, { businessId, productId: product.productId, variantId: variant.id })).toMatchObject({ allocatedQuantity: variant.id === product.variants[0].id ? 4 : 5, committedQuantity: 0 });
 });
 
+test('a later paid cancellation after a legacy return approval stays in money attention after goods close', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const { orderGeneration } = await import('./order-upgrade');
+  const { client, businessId, product, hostname } = await prepare(page, request, 'legacy-later-cancellation.localhost');
+  await client.mutation(api.orders.saveSettings, { businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Counter' });
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!), token = await anonymous.action(api.orderLinks.prepare, {});
+  let scope: { businessId: typeof businessId; orderId: Id<'orders'> }, approval: { receiptId: Id<'orderReceipts'>; amountPaise: number; reason: string; operationId: string }, approved: { approvedAt: number };
+  await orderGeneration(client, 'legacy');
+  try {
+    const saved = await anonymous.action(api.orderLinks.submit, { businessId, hostname, token, items: [{ productId: product.productId, variantId: product.variants[0].id, quantity: 1, expectedUnitPricePaise: 120050 }], shopperName: 'Later legacy cancellation', phone: '9876543210', pickupArrangement: 'Counter' });
+    scope = { businessId, orderId: saved.orderId };
+    await client.mutation(api.orders.accept, scope);
+    const receipt = await client.mutation(api.orders.recordReceipt, { ...scope, amountPaise: 120050, method: 'cash', reference: 'Legacy permanent receipt', note: '', operationId: crypto.randomUUID() });
+    await client.mutation(api.orders.fulfill, scope);
+    await client.mutation(api.orderAdjustments.approveReturn, { ...scope, reason: 'Original full returned unit', operationId: crypto.randomUUID() });
+    approval = { receiptId: receipt.receiptId, amountPaise: 120050, reason: 'Original full refund approval', operationId: crypto.randomUUID() };
+    approved = await client.mutation(api.orderAdjustments.approveRefund, { ...scope, ...approval });
+    await client.mutation(api.orderAdjustments.recordRefund, { ...scope, amountPaise: 120050, method: 'upi', reference: 'Actual original transfer', note: '', operationId: crypto.randomUUID() });
+  } finally { await orderGeneration(client, 'current'); }
+  while (!(await client.mutation(api.businessActivity.prepare, { businessId })).done) { /* Complete the actual indexed upgrade before the later decision. */ }
+  const before = await client.query(api.orders.ownerGet, scope!);
+  expect(before).toMatchObject({ moneyReviewOpen: false, collectedPaise: 120050, refundedPaise: 120050, pendingRefundPaise: 0 });
+  await anonymous.mutation(api.orderAdjustments.requestCancellation, { ...scope!, token, reason: 'Later cancellation needs its own explicit review' });
+  const cancellation = { ...scope!, decision: 'confirm' as const, reason: 'Confirm the later cancellation separately', operationId: crypto.randomUUID() };
+  const resolved = await client.mutation(api.orderAdjustments.resolveCancellation, cancellation);
+  const cancelled = await client.query(api.orders.ownerGet, scope!);
+  expect(cancelled).toMatchObject({ moneyReviewOpen: true, cancellationResolvedAt: resolved.resolvedAt });
+  await client.mutation(api.orderAdjustments.restockReturn, { ...scope!, note: 'Actual original unit inspected sellable', operationId: crypto.randomUUID() });
+  expect(await client.mutation(api.orderAdjustments.approveRefund, { ...scope!, ...approval! })).toEqual(approved!);
+  expect(await client.mutation(api.orderAdjustments.resolveCancellation, cancellation)).toEqual(resolved);
+  const after = await client.query(api.orders.ownerGet, scope!);
+  expect(after).toMatchObject({ moneyReviewOpen: true, returnStatus: 'restocked', receipt: before.receipt, collectedPaise: 120050, refundedPaise: 120050, pendingRefundPaise: 0 });
+  expect((await client.query(api.businessActivity.snapshot, { businessId, currentMinute: Date.now() })).attention.find(item => item.id === `order-${scope!.orderId}`)?.reasons).toEqual(['Review external refund']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/dashboard/${businessId}/activity`);
+  const attention = page.getByRole('article', { name: `Attention order-${scope!.orderId}`, exact: true });
+  await expect(attention).toContainText('Review external refund');
+  await attention.getByRole('link', { name: 'Open record', exact: true }).click();
+  const review = page.getByRole('region', { name: 'Money review', exact: true });
+  await review.getByLabel('Money review reason', { exact: true }).fill('Cancellation reviewed; the original receipt was already fully refunded');
+  await review.getByRole('button', { name: 'Complete review with no further refund', exact: true }).click();
+  await expect(review).toContainText('Money review recorded. No money movement or stock change was recorded.');
+  expect(await client.query(api.orders.ownerGet, scope!)).toMatchObject({ moneyReviewOpen: false, receipt: before.receipt, collectedPaise: 120050, refundedPaise: 120050 });
+  expect((await client.query(api.orderAdjustments.orderRefundHistory, { ...scope!, paginationOpts: { numItems: 20, cursor: null } })).page).toHaveLength(1);
+  expect(await client.query(api.stock.get, { businessId, productId: product.productId, variantId: product.variants[0].id })).toMatchObject({ allocatedQuantity: 5, committedQuantity: 0 });
+  await page.goto(`/dashboard/${businessId}/activity`);
+  await expect(attention).toHaveCount(0);
+});
+
 test('saved legacy full approvals survive selective disposition and their exact retries after upgrading the real backend', async ({ page, request }) => {
   test.setTimeout(150_000);
   const { orderGeneration } = await import('./order-upgrade');
