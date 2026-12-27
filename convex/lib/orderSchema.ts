@@ -10,7 +10,7 @@ export const orderReceipts = defineTable({
   businessId: v.id('businesses'), orderId: v.id('orders'), source: v.literal('website'), currency: v.literal('INR'),
   amountPaise: v.number(), method: externalPaymentMethod, reference: v.string(), note: v.string(),
   actorId: v.id('identities'), recordedAt: v.number(), operationId: v.string(),
-}).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']);
+}).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']).index('by_business_recorded', ['businessId', 'recordedAt']);
 export const orders = defineTable({
   businessId: v.id('businesses'), source: v.literal('website'),
   // Request decisions are independent of fulfillment and money.

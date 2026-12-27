@@ -99,3 +99,9 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .delivery-settings input[type="checkbox"] { display:inline-block; width:1.2rem; height:1.2rem; padding:0; margin-right:.5rem; vertical-align:middle; }
 .order-delivery fieldset, .order-delivery input, .order-delivery textarea { min-width:0; }
 .order-delivery { min-width:0; overflow-wrap:anywhere; }
+
+.finance-amounts { margin: 1.25rem 0; }
+.finance-amounts dt { margin-top: 1rem; color: var(--muted); }
+.finance-amounts dd { margin: .25rem 0 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.customer-history { min-width:0; overflow-wrap:anywhere; }
+.customer-history select { max-width:100%; padding:.8rem; font:inherit; }

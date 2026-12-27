@@ -13,6 +13,8 @@ export const cleanSmokeBusiness = internalMutation({
     const business = await ctx.db.get(businessId);
     if (!business || business.provisioningKey !== provisioningKey) throw new ConvexError('Smoke fixture identity mismatch.');
     const customers = await ctx.db.query('customers').withIndex('by_business', q => q.eq('businessId', businessId)).first();
+    const associations = await ctx.db.query('customerAssociations').withIndex('by_customer_created', q => q.eq('businessId', businessId)).first();
+    const associationChanges = await ctx.db.query('customerAssociationChanges').withIndex('by_business_request', q => q.eq('businessId', businessId)).first();
     const products = await ctx.db.query('products').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const orders = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const orderSettings = await ctx.db.query('orderSettings').withIndex('by_business', q => q.eq('businessId', businessId)).first();
@@ -36,7 +38,7 @@ export const cleanSmokeBusiness = internalMutation({
     const submissions = await ctx.db.query('inquirySubmissions').withIndex('by_business_form', q => q.eq('businessId', businessId)).first();
     const analytics = await ctx.db.query('analyticsDays').withIndex('by_business_day', q => q.eq('businessId', businessId)).first();
     const analyticsSettings = await ctx.db.query('analyticsSettings').withIndex('by_business', q => q.eq('businessId', businessId)).first();
-    if (deliveryQuotes || deliveryAgreements || analyticsSettings || analytics || orderRefunds || orders || orderSettings || orderReceipts || customers || products || staff || appointmentMoney || appointments || services || appointmentSettings || availability || media || imports || importKeys || assortment || assortmentProducts || assortmentVariants || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
+    if (deliveryQuotes || deliveryAgreements || associations || associationChanges || analyticsSettings || analytics || orderRefunds || orders || orderSettings || orderReceipts || customers || products || staff || appointmentMoney || appointments || services || appointmentSettings || availability || media || imports || importKeys || assortment || assortmentProducts || assortmentVariants || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
     for (const table of ['websites', 'hostnames', 'capabilitySetups'] as const) {
       for (const row of await ctx.db.query(table).withIndex('by_business', q => q.eq('businessId', businessId)).collect()) await ctx.db.delete(row._id);
     }
