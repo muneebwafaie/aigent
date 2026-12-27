@@ -90,3 +90,6 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .pickup-cart input, .pickup-cart textarea, .product-card input { min-width:0; }
 .pickup-cart ul, .order-details ul { padding-left:1.3rem; }
 .order-details { min-width:0; overflow-wrap:anywhere; }
+.analytics-number { font-size:2rem; font-weight:700; margin:.5rem 0; }
+.analytics-days > div { display:grid; grid-template-columns:7rem minmax(0,1fr) 5rem; align-items:center; gap:.5rem; margin:.5rem 0; font-size:.9rem; }
+.analytics-days meter { width:100%; }
