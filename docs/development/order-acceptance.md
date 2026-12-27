@@ -10,6 +10,8 @@ A new request is `requested` and claims no stock. The active owner can accept it
 
 Commercial details remain the immutable snapshots saved with the request: product and option names, publication revisions, quantities, unit prices, line totals, INR total, pickup arrangements and business contact. Acceptance does not reprice against later catalog edits. The owner may process existing saved requests after storefront commerce is withdrawn; current publication controls new submissions rather than erasing outstanding work.
 
+#17 adds [fulfillment and external receipts](order-operations.md) as independent dimensions of this same order. Acceptance remains the original decision; fulfillment consumes both allocation and commitments atomically, and payment records no stock transition. Cancellation, returns and refunds remain #19 scope.
+
 ## Atomic stock boundary
 
 `orders.accept` checks active owner membership and actual order ownership in Convex, then validates the real business/product/variant relationships for every saved line. A single serializable mutation checks current stock and writes all commitments, accepted-sale movements and the order decision. Competing acceptances re-read balances on transaction retry; only one can claim a final unit. No line is partially accepted.

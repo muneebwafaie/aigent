@@ -4,13 +4,21 @@ import { v } from 'convex/values';
 export const cartLine = v.object({ productId: v.id('products'), variantId: v.id('productVariants'), quantity: v.number(), expectedUnitPricePaise: v.number() });
 export const requestArgs = { businessId: v.id('businesses'), hostname: v.string(), items: v.array(cartLine), shopperName: v.string(), phone: v.string(), pickupArrangement: v.string() };
 export const orderSettings = defineTable({ businessId: v.id('businesses'), whatsappPhone: v.string(), pickupInstructions: v.string() }).index('by_business', ['businessId']);
+export const externalPaymentMethod = v.union(v.literal('cash'), v.literal('upi'), v.literal('other'));
+export const orderReceipts = defineTable({
+  businessId: v.id('businesses'), orderId: v.id('orders'), source: v.literal('website'), currency: v.literal('INR'),
+  amountPaise: v.number(), method: externalPaymentMethod, reference: v.string(), note: v.string(),
+  actorId: v.id('identities'), recordedAt: v.number(), operationId: v.string(),
+}).index('by_order', ['orderId']).index('by_business_operation', ['businessId', 'operationId']);
 export const orders = defineTable({
   businessId: v.id('businesses'), source: v.literal('website'),
   // Request decisions are independent of fulfillment and money.
   acceptanceStatus: v.union(v.literal('requested'), v.literal('accepted'), v.literal('rejected')),
   acceptedAt: v.optional(v.number()), acceptedBy: v.optional(v.id('identities')),
   rejectedAt: v.optional(v.number()), rejectedBy: v.optional(v.id('identities')), rejectionReason: v.optional(v.string()),
-  fulfillmentStatus: v.literal('unfulfilled'), paymentStatus: v.literal('unpaid'),
+  fulfillmentStatus: v.union(v.literal('unfulfilled'), v.literal('fulfilled')),
+  fulfilledAt: v.optional(v.number()), fulfilledBy: v.optional(v.id('identities')),
+  paymentStatus: v.union(v.literal('unpaid'), v.literal('paid')),
   businessName: v.string(), businessContact: v.string(), whatsappPhone: v.string(), currency: v.literal('INR'),
   items: v.array(v.object({ productId: v.id('products'), variantId: v.id('productVariants'), publishedRevision: v.number(),
     name: v.string(), description: v.string(), size: v.string(), color: v.string(), quantity: v.number(), unitPricePaise: v.number(), lineTotalPaise: v.number() })),

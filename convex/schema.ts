@@ -7,7 +7,7 @@ import { onlineStockBalances, onlineStockMovements } from './lib/onlineStockSche
 import { inquiryForms, inquirySubmissions } from './lib/inquiryFormSchema';
 import { assortmentImports, assortmentProductKeys, assortmentVariantKeys } from './lib/assortmentImportSchema';
 
-import { orders, orderSettings } from './lib/orderSchema';
+import { orders, orderSettings, orderReceipts } from './lib/orderSchema';
 
 import { settingsFields, serviceValidator } from './lib/appointmentRules';
 import { appointmentConflictReviews, bookingPolicyValidator } from './lib/appointmentConflictSchema';
@@ -19,7 +19,7 @@ export default defineSchema({
   assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
   appointmentConflictReviews,
-  orders, orderSettings,
+  orders, orderSettings, orderReceipts,
   inquiryForms, inquirySubmissions,
   products: defineTable({
     businessId: v.id('businesses'), draft: productDraftValidator,
