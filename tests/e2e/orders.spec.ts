@@ -30,6 +30,189 @@ async function prepare(page: Page, request: APIRequestContext, hostname: string,
 async function openPrivate(page: Page, href: string) { try { await page.goto(href); } catch { throw new Error('Could not open private order view.'); } }
 async function reloadPrivate(page: Page) { try { await page.reload(); } catch { throw new Error('Could not reload private order view.'); } }
 
+test('phone owner fulfills every accepted line then records cash separately without making sold units available again', async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
+  const shop = await prepare(page, request, 'pickup-fulfillment.localhost');
+  await shop.client.mutation(api.orders.saveSettings, { businessId: shop.businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Collect at the front counter.' });
+  const visitors = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const visitor = await visitors.newPage();
+    await visitor.goto(`http://${shop.hostname}:3000`);
+    const product = visitor.getByRole('article', { name: 'Pickup linen', exact: true });
+    for (const [label, quantity] of [['M · Blue', '2'], ['L · Red', '1']]) {
+      await product.getByLabel('Size and color').selectOption({ label });
+      await product.getByLabel('Quantity', { exact: true }).fill(quantity);
+      await product.getByRole('button', { name: 'Add to cart' }).click();
+    }
+    const cart = visitor.getByRole('region', { name: 'Pickup cart', exact: true });
+    await cart.getByLabel('Your name').fill('Fulfillment pilot shopper');
+    await cart.getByLabel('Phone number').fill('9876543210');
+    await cart.getByLabel('Preferred pickup arrangement').fill('Saturday pickup, confirm by phone.');
+    await cart.getByRole('button', { name: 'Save pickup request', exact: true }).click();
+    const href = await privateHref(visitor.getByRole('link', { name: 'Save your private order link', exact: true }));
+    await openPrivate(visitor, new URL(href!, visitor.url()).href);
+    await containsText(visitor.locator('main'), 'Acceptance: requested');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/dashboard/${shop.businessId}`);
+    const record = page.getByRole('article', { name: 'Order for Fulfillment pilot shopper', exact: true });
+    await record.getByRole('button', { name: 'Accept request', exact: true }).click();
+    await containsText(record, 'Acceptance: accepted');
+    await containsText(visitor.locator('main'), 'Fulfillment: unfulfilled');
+    await containsText(visitor.locator('main'), 'Payment: unpaid');
+    const saved = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+    const before = await Promise.all(shop.product.variants.map(variant => shop.client.query(api.stock.get, { businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id })));
+    expect(before.map(v => [v.allocatedQuantity, v.committedQuantity, v.availableQuantity])).toEqual([[5, 2, 3], [5, 1, 4]]);
+    await record.getByRole('button', { name: 'Mark fulfilled', exact: true }).click();
+    await containsText(record, 'Fulfillment: fulfilled');
+    await containsText(visitor.locator('main'), 'Fulfillment: fulfilled');
+    await containsText(visitor.locator('main'), 'Payment: unpaid');
+    await containsText(visitor.locator('main'), 'Source: website');
+    await text(visitor.getByLabel('Order total', { exact: true }), '₹3,901.25');
+    const fulfilled = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+    expect(fulfilled).toMatchObject({ acceptanceStatus: 'accepted', fulfillmentStatus: 'fulfilled', paymentStatus: 'unpaid', source: 'website', fulfilledAt: expect.any(Number), items: saved.items, totalPaise: 390125, submittedAt: saved.submittedAt });
+    await Promise.all([shop.client.mutation(api.orders.fulfill, { businessId: shop.businessId, orderId: saved.orderId }), shop.client.mutation(api.orders.fulfill, { businessId: shop.businessId, orderId: saved.orderId })]);
+    for (const [i, variant] of shop.product.variants.entries()) {
+      const ref = { businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id };
+      expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: i === 0 ? 3 : 4, committedQuantity: 0, availableQuantity: i === 0 ? 3 : 4, revision: 3 });
+      const movements = await shop.client.query(api.stock.history, { ...ref, paginationOpts: { numItems: 20, cursor: null } });
+      expect(movements.page).toHaveLength(3);
+      expect(movements.page[0]).toMatchObject({ reason: 'fulfilled_sale', allocatedBefore: 5, allocatedAfter: i === 0 ? 3 : 4, committedBefore: i === 0 ? 2 : 1, committedAfter: 0 });
+      expect(movements.page[1]).toMatchObject({ reason: 'accepted_sale', allocatedBefore: 5, allocatedAfter: 5 });
+    }
+    expect((await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0]).toEqual(fulfilled);
+    await reloadPrivate(visitor);
+    await containsText(visitor.locator('main'), 'Fulfillment: fulfilled');
+    await containsText(visitor.locator('main'), 'Payment: unpaid');
+    await text(record.getByLabel('Outstanding amount', { exact: true }), '₹3,901.25');
+    await record.getByLabel('External payment method', { exact: true }).selectOption('cash');
+    await record.getByLabel('Payment reference', { exact: true }).fill('Pickup counter receipt 17');
+    await record.getByLabel('Private receipt note', { exact: true }).fill('Scripted cash collection; no real transfer.');
+    await record.getByRole('button', { name: 'Record full external payment', exact: true }).click();
+    await containsText(record, 'Payment: paid');
+    await containsText(visitor.locator('main'), 'Payment: paid');
+    await containsText(visitor.locator('main'), 'Method: Cash');
+    await text(visitor.getByLabel('Collected amount', { exact: true }), '₹3,901.25');
+    await text(visitor.getByLabel('Outstanding amount', { exact: true }), '₹0.00');
+    const paid = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0];
+    expect(paid).toMatchObject({ source: 'website', fulfillmentStatus: 'fulfilled', fulfilledAt: fulfilled.fulfilledAt, paymentStatus: 'paid', collectedPaise: 390125, outstandingPaise: 0,
+      receipt: { amountPaise: 390125, currency: 'INR', method: 'cash', recordedAt: expect.any(Number) }, receiptAudit: { reference: 'Pickup counter receipt 17', note: 'Scripted cash collection; no real transfer.' } });
+    const receiptCommand = { businessId: shop.businessId, orderId: saved.orderId, amountPaise: 390125, method: 'cash' as const, reference: 'Pickup counter receipt 17', note: 'Scripted cash collection; no real transfer.', operationId: paid.receiptAudit!.operationId };
+    await Promise.all([shop.client.mutation(api.orders.recordReceipt, receiptCommand), shop.client.mutation(api.orders.recordReceipt, receiptCommand)]);
+    expect((await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts: { numItems: 20, cursor: null } })).page[0]).toEqual(paid);
+    expect(paid.items).toEqual(saved.items);
+    expect(paid.submittedAt).toBe(saved.submittedAt);
+    await reloadPrivate(visitor);
+    await containsText(visitor.locator('main'), 'Payment: paid');
+    await containsText(visitor.locator('main'), 'Source: website');
+    await containsText(visitor.locator('main'), 'Fulfillment: fulfilled');
+    expect((await visitor.locator('main').textContent())?.includes('Scripted cash collection')).toBe(false);
+    await visitor.goto(`http://${shop.hostname}:3000`);
+    await product.getByLabel('Size and color').selectOption({ label: 'M · Blue' });
+    await containsText(product, 'Available online: 3');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    console.info('Scripted order outcome:', JSON.stringify({ reference: paid.reference, source: paid.source, acceptance: paid.acceptanceStatus, fulfillment: paid.fulfillmentStatus,
+      payment: paid.paymentStatus, currency: paid.currency, totalPaise: paid.totalPaise, collectedPaise: paid.collectedPaise, outstandingPaise: paid.outstandingPaise, method: paid.receipt?.method }));
+  } finally { await visitors.close(); }
+});
+
+test('UPI and other receipts never fulfill orders, competing recording cannot duplicate collection, and concurrent handovers preserve other commitments', async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
+  const shop = await prepare(page, request, 'pickup-receipts.localhost');
+  await shop.client.mutation(api.orders.saveSettings, { businessId: shop.businessId, whatsappPhone: '+919876543210', pickupInstructions: 'Pickup counter' });
+  const anonymous = new ConvexHttpClient(process.env.CONVEX_E2E_URL!), owners = await browser.newContext();
+  const paginationOpts = { numItems: 20, cursor: null };
+  try {
+    const secondPage = await owners.newPage(); await signIn(secondPage, 'a');
+    const second = await directClient(secondPage);
+    const items = shop.product.variants.map((variant, i) => ({ productId: shop.product.productId, variantId: variant.id, quantity: 1, expectedUnitPricePaise: i === 0 ? 120050 : 150025 }));
+    const requests: { businessId: Id<'businesses'>; orderId: Id<'orders'>; token: string }[] = [];
+    for (const shopperName of ['UPI before pickup', 'Other before pickup', 'Rejected collection']) {
+      const token = await anonymous.action(api.orderLinks.prepare, {});
+      const saved = await anonymous.action(api.orderLinks.submit, { businessId: shop.businessId, hostname: shop.hostname, token, items, shopperName, phone: '9876543210', pickupArrangement: 'Sunday' });
+      requests.push({ businessId: shop.businessId, orderId: saved.orderId, token });
+    }
+    const conversions = () => shop.client.query(api.analytics.conversions, { businessId: shop.businessId, days: 30, throughDay: Math.floor(Date.now() / 86_400_000), workflow: 'orders' });
+    expect(await conversions()).toMatchObject({ visible: true, count: 3 });
+    const command = { businessId: shop.businessId, orderId: requests[0].orderId, amountPaise: 270075, method: 'upi' as const, reference: 'UPI 123', note: 'Owner-only audit detail', operationId: crypto.randomUUID() };
+    await expect(shop.client.mutation(api.orders.recordReceipt, command).then(() => true)).rejects.toThrow(/Accept this request/);
+    await expect(shop.client.mutation(api.orders.fulfill, { businessId: shop.businessId, orderId: command.orderId }).then(() => true)).rejects.toThrow(/Accept this request/);
+    await shop.client.mutation(api.orders.reject, { businessId: shop.businessId, orderId: requests[2].orderId, reason: 'Cannot supply this request' });
+    await expect(shop.client.mutation(api.orders.recordReceipt, { ...command, orderId: requests[2].orderId }).then(() => true)).rejects.toThrow(/Accept this request/);
+    await expect(shop.client.mutation(api.orders.fulfill, { businessId: shop.businessId, orderId: requests[2].orderId }).then(() => true)).rejects.toThrow(/Accept this request/);
+    expect(await anonymous.query(api.orders.privateView, requests[2])).toMatchObject({ acceptanceStatus: 'rejected', collectedPaise: 0, outstandingPaise: 0, receipt: null });
+    for (const saved of requests.slice(0, 2)) await shop.client.mutation(api.orders.accept, { businessId: shop.businessId, orderId: saved.orderId });
+    const refs = shop.product.variants.map(variant => ({ businessId: shop.businessId, productId: shop.product.productId, variantId: variant.id }));
+    const stockBefore = await Promise.all(refs.map(async ref => ({ balance: await shop.client.query(api.stock.get, ref), history: await shop.client.query(api.stock.history, { ...ref, paginationOpts }) })));
+    for (const amountPaise of [0, -1, 1.1, 270074, 270076, Number.MAX_SAFE_INTEGER + 1]) await expect(shop.client.mutation(api.orders.recordReceipt, { ...command, amountPaise }).then(() => true)).rejects.toThrow(/whole INR paise|full outstanding/);
+    for (const invalid of [{ reference: 'x'.repeat(121) }, { note: 'x'.repeat(501) }, { operationId: 'bad' }]) await expect(shop.client.mutation(api.orders.recordReceipt, { ...command, ...invalid }).then(() => true)).rejects.toThrow(/valid operation ID/);
+    await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/dashboard/${shop.businessId}`);
+    const upi = page.getByRole('article', { name: 'Order for UPI before pickup', exact: true });
+    await upi.getByLabel('External payment method', { exact: true }).selectOption('upi');
+    await upi.getByLabel('Payment reference', { exact: true }).fill(command.reference);
+    await upi.getByLabel('Private receipt note', { exact: true }).fill(command.note);
+    await upi.getByRole('button', { name: 'Record full external payment', exact: true }).click();
+    await containsText(upi, 'Payment: paid'); await containsText(upi, 'Fulfillment: unfulfilled');
+    await containsText(upi, 'Method: UPI'); await containsText(upi, 'Source: website');
+    const paidUpi = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts })).page.find(o => o.orderId === command.orderId)!;
+    command.operationId = paidUpi.receiptAudit!.operationId;
+    const retries = await Promise.all([shop.client.mutation(api.orders.recordReceipt, { ...command, reference: '  UPI 123  ', note: '  Owner-only audit detail  ' }), second.mutation(api.orders.recordReceipt, command)]);
+    expect(retries[0]).toEqual(retries[1]);
+    for (const change of [{ method: 'cash' as const }, { amountPaise: 270074 }, { reference: 'Changed reference' }, { note: 'Changed note' }, { orderId: requests[1].orderId }]) await expect(second.mutation(api.orders.recordReceipt, { ...command, ...change }).then(() => true)).rejects.toThrow(/different receipt/);
+    await expect(second.mutation(api.orders.recordReceipt, { ...command, operationId: crypto.randomUUID() }).then(() => true)).rejects.toThrow(/already been recorded/);
+    const competing = [0, 1].map(() => ({ ...command, orderId: requests[1].orderId, method: 'other' as const, operationId: crypto.randomUUID() }));
+    const results = await Promise.allSettled([shop.client.mutation(api.orders.recordReceipt, competing[0]), second.mutation(api.orders.recordReceipt, competing[1])]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1); expect(results.filter(r => r.status === 'rejected')).toHaveLength(1);
+    expect(String((results.find(r => r.status === 'rejected') as PromiseRejectedResult).reason)).toMatch(/already been recorded/);
+    const other = page.getByRole('article', { name: 'Order for Other before pickup', exact: true });
+    await containsText(other, 'Method: Other'); await containsText(other, 'Fulfillment: unfulfilled');
+    for (const [i, ref] of refs.entries()) {
+      expect(await shop.client.query(api.stock.get, ref)).toEqual(stockBefore[i].balance);
+      expect(await shop.client.query(api.stock.history, { ...ref, paginationOpts })).toEqual(stockBefore[i].history);
+    }
+    const privatePaid = await anonymous.query(api.orders.privateView, requests[0]);
+    expect(privatePaid).toMatchObject({ paymentStatus: 'paid', fulfillmentStatus: 'unfulfilled', source: 'website', collectedPaise: 270075, outstandingPaise: 0, receipt: { method: 'upi' } });
+    expect(JSON.stringify(privatePaid)).not.toMatch(/actorId|operationId|Owner-only|UPI 123|receiptAudit/);
+    expect((await conversions()).count).toBe(3);
+    // Saved commitments survive later published edits and removal of an option.
+    const changed = await shop.client.mutation(api.products.save, { businessId: shop.businessId, productId: shop.product.productId, revision: shop.product.revision,
+      name: 'Changed after collection', description: 'Different published details', pricePaise: 999900, photoIds: shop.product.photoIds,
+      variants: [{ id: shop.product.variants[1].id, size: 'XL', color: 'Green' }] });
+    await shop.client.mutation(api.products.review, { businessId: shop.businessId, productId: changed.productId });
+    await shop.client.mutation(api.products.publish, { businessId: shop.businessId, productId: changed.productId, revision: changed.revision });
+    expect((await shop.client.query(api.stock.get, refs[0])).active).toBe(false);
+    const fulfillment = { businessId: shop.businessId, orderId: requests[0].orderId };
+    const completed = await Promise.all([shop.client.mutation(api.orders.fulfill, fulfillment), second.mutation(api.orders.fulfill, fulfillment)]);
+    expect(completed[0]).toEqual(completed[1]);
+    for (const ref of refs) expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: 4, committedQuantity: 1, availableQuantity: 3, revision: 4 });
+    await expect(shop.client.mutation(api.stock.adjust, { ...refs[1], reason: 'correction', quantity: 0, note: 'Cannot consume another order', operationId: crypto.randomUUID(), expectedRevision: 4 }).then(() => true)).rejects.toThrow(/committed/);
+    await Promise.all([shop.client.mutation(api.orders.fulfill, { businessId: shop.businessId, orderId: requests[1].orderId }), second.mutation(api.orders.recordReceipt, command)]);
+    await shop.client.mutation(api.orders.accept, { businessId: shop.businessId, orderId: requests[0].orderId });
+    for (const ref of refs) {
+      expect(await shop.client.query(api.stock.get, ref)).toMatchObject({ allocatedQuantity: 3, committedQuantity: 0, availableQuantity: 3, revision: 5 });
+      const history = await shop.client.query(api.stock.history, { ...ref, paginationOpts });
+      expect(history.page).toHaveLength(5); expect(history.page.filter(m => m.reason === 'accepted_sale')).toHaveLength(2); expect(history.page.filter(m => m.reason === 'fulfilled_sale')).toHaveLength(2);
+    }
+    const finalUpi = (await shop.client.query(api.orders.ownerList, { businessId: shop.businessId, paginationOpts })).page.find(o => o.orderId === command.orderId)!;
+    expect(finalUpi.receipt).toEqual(paidUpi.receipt); expect(finalUpi.receiptAudit).toEqual(paidUpi.receiptAudit); expect(finalUpi.items).toEqual(paidUpi.items);
+    expect(finalUpi.submittedAt).toBe(paidUpi.submittedAt); expect(finalUpi.source).toBe('website');
+    expect((await conversions()).count).toBe(3);
+    const retryToken = await anonymous.action(api.orderLinks.prepare, {});
+    const retryOrder = await anonymous.action(api.orderLinks.submit, { businessId: shop.businessId, hostname: shop.hostname, token: retryToken,
+      items: [{ productId: shop.product.productId, variantId: refs[1].variantId, quantity: 1, expectedUnitPricePaise: 999900 }], shopperName: 'Concurrent first receipt retry', phone: '9876543210', pickupArrangement: 'Monday' });
+    await shop.client.mutation(api.orders.accept, { businessId: shop.businessId, orderId: retryOrder.orderId });
+    const sameKey = { ...command, orderId: retryOrder.orderId, amountPaise: 999900, operationId: crypto.randomUUID() };
+    const firstReceipts = await Promise.all([shop.client.mutation(api.orders.recordReceipt, sameKey), second.mutation(api.orders.recordReceipt, sameKey)]);
+    expect(firstReceipts[0]).toEqual(firstReceipts[1]);
+    expect(await anonymous.query(api.orders.privateView, { businessId: shop.businessId, orderId: retryOrder.orderId, token: retryToken })).toMatchObject({ paymentStatus: 'paid', fulfillmentStatus: 'unfulfilled', collectedPaise: 999900, outstandingPaise: 0 });
+    expect(await shop.client.query(api.stock.get, refs[1])).toMatchObject({ allocatedQuantity: 3, committedQuantity: 1, availableQuantity: 2, revision: 6 });
+    expect((await conversions()).count).toBe(4);
+    await page.reload(); await containsText(upi, 'Fulfillment: fulfilled'); await containsText(other, 'Fulfillment: fulfilled');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto(`/dashboard/${shop.businessId}/analytics`);
+    await text(page.getByLabel('Saved order requests', { exact: true }), '4');
+  } finally { await owners.close(); }
+});
+
 test('mobile phone-only pickup is saved before optional WhatsApp navigation and reloads through its private link without reserving stock', async ({ page, browser, request }) => {
   test.setTimeout(120_000);
   const shop = await prepare(page, request, 'pickup-first.localhost');
@@ -201,17 +384,22 @@ test('order APIs independently enforce active owner access and actual variant re
     const token = await anonymous.action(api.orderLinks.prepare, {});
     const args = { businessId: a.businessId, hostname: a.hostname, token, items: [{ productId: a.product.productId, variantId: a.product.variants[0].id, quantity: 1, expectedUnitPricePaise: 120050 }], shopperName: 'Isolated order', phone: '9876543210', pickupArrangement: 'Saturday morning' };
     const order = await anonymous.action(api.orderLinks.submit, args);
+    const receipt = { orderId: order.orderId, amountPaise: 120050, method: 'cash' as const, reference: '', note: '', operationId: crypto.randomUUID() };
     for (const [client, businessId] of [[anonymous, a.businessId], [outsider, a.businessId], [b.client, a.businessId], [a.client, b.businessId]] as const) {
       await expect(client.query(api.orders.getSettings, { businessId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.query(api.orders.ownerList, { businessId, paginationOpts }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.mutation(api.orders.saveSettings, { businessId, ...settings }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.mutation(api.orders.accept, { businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.mutation(api.orders.reject, { businessId, orderId: order.orderId, reason: 'Foreign attempt' }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
+      await expect(client.mutation(api.orders.fulfill, { businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
+      await expect(client.mutation(api.orders.recordReceipt, { businessId, ...receipt }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.mutation(api.orders.revokeLink, { businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
       await expect(client.action(api.orderLinks.reissue, { businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Sign in again|unavailable/);
     }
     await expect(b.client.mutation(api.orders.accept, { businessId: b.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Order unavailable/);
     await expect(b.client.mutation(api.orders.reject, { businessId: b.businessId, orderId: order.orderId, reason: 'Foreign record' }).then(() => true)).rejects.toThrow(/Order unavailable/);
+    await expect(b.client.mutation(api.orders.fulfill, { businessId: b.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Order unavailable/);
+    await expect(b.client.mutation(api.orders.recordReceipt, { businessId: b.businessId, ...receipt }).then(() => true)).rejects.toThrow(/Order unavailable/);
     await expect(b.client.mutation(api.orders.revokeLink, { businessId: b.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Order unavailable/);
     await expect(b.client.action(api.orderLinks.reissue, { businessId: b.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/Order unavailable/);
     expect(await anonymous.query(api.orders.privateView, { businessId: b.businessId, orderId: order.orderId, token })).toBeNull();
@@ -236,7 +424,11 @@ test('order APIs independently enforce active owner access and actual variant re
     expect(stock).toMatchObject({ allocatedQuantity: 5, committedQuantity: 0, availableQuantity: 5, revision: 1 });
     await a.client.mutation(api.orders.accept, { businessId: a.businessId, orderId: order.orderId });
     expect((await anonymous.query(api.orders.privateView, { businessId: a.businessId, orderId: order.orderId, token }))?.acceptanceStatus).toBe('accepted');
+    await a.client.mutation(api.orders.fulfill, { businessId: a.businessId, orderId: order.orderId });
+    await a.client.mutation(api.orders.recordReceipt, { businessId: a.businessId, ...receipt });
     await ownerAccess(a.owner, false);
+    await expect(a.client.mutation(api.orders.fulfill, { businessId: a.businessId, orderId: order.orderId }).then(() => true)).rejects.toThrow(/unavailable/);
+    await expect(a.client.mutation(api.orders.recordReceipt, { businessId: a.businessId, ...receipt }).then(() => true)).rejects.toThrow(/unavailable/);
     for (const operation of [() => a.client.mutation(api.orders.accept, { businessId: a.businessId, orderId: order.orderId }), () => a.client.mutation(api.orders.reject, { businessId: a.businessId, orderId: order.orderId, reason: 'Revoked attempt' }), () => a.client.query(api.orders.ownerList, { businessId: a.businessId, paginationOpts }), () => a.client.query(api.orders.getSettings, { businessId: a.businessId }), () => a.client.mutation(api.orders.saveSettings, { businessId: a.businessId, ...settings }), () => a.client.mutation(api.orders.revokeLink, { businessId: a.businessId, orderId: order.orderId }), () => a.client.action(api.orderLinks.reissue, { businessId: a.businessId, orderId: order.orderId }).then(() => true)]) await expect(operation().then(() => true)).rejects.toThrow(/unavailable/);
     expect(Boolean(await anonymous.query(api.orders.privateView, { businessId: a.businessId, orderId: order.orderId, token }))).toBe(true);
   } finally { await others.close(); await outsiderContext.close(); }

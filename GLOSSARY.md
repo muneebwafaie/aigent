@@ -33,6 +33,12 @@ Where a sale or appointment originated, such as the website, a walk-in, a phone 
 **Payment method**:
 How the customer paid, such as cash, UPI or card. The same payment method can occur across multiple transaction sources.
 
+**External receipt**:
+An immutable owner record of money received outside the platform. Basic order receipts record the full accepted total in integer INR paise, with the payment method separate from the original transaction source. Recording a receipt changes neither fulfillment nor stock.
+
+**Order fulfillment**:
+The owner's explicit confirmation that all accepted merchandise has been handed over. It consumes the saved quantities from both total online allocation and committed stock atomically; it does not record payment or make sold units available again.
+
 **Offline operation**:
 Use of the software without an internet connection. This is a future requirement, outside the first release.
 

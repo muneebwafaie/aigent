@@ -8,7 +8,7 @@ import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 
 type Reference = { businessId: Id<'businesses'>; productId: Id<'products'>; variantId: Id<'productVariants'> };
-const movementReasons = { accepted_sale: 'Accepted sale' };
+const movementReasons = { accepted_sale: 'Accepted sale', fulfilled_sale: 'Fulfilled sale' };
 const reasons = { opening: 'Opening allocation', restock: 'Restock', damage: 'Damage', correction: 'Correction' };
 
 export function OnlineStock({ businessId, productId }: Omit<Reference, 'variantId'>) {
