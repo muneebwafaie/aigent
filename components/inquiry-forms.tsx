@@ -25,13 +25,13 @@ function Forms({ businessId, formId, submissionId }: { businessId: Id<'businesse
   return <>
     <Link href={`/dashboard/${businessId}`}>{business.name} workspace</Link>
     {formId && <div className="actions"><Link href={`/dashboard/${businessId}/forms`}>All inquiry forms</Link></div>}
-    {formId === 'new' ? <><h1>Add inquiry form</h1><FormEditor businessId={businessId} /></> : formId ? submissionId ? <Submission businessId={businessId} formId={formId as Id<'inquiryForms'>} submissionId={submissionId as Id<'inquirySubmissions'>} /> : <FormDetail businessId={businessId} formId={formId as Id<'inquiryForms'>} /> : <FormList businessId={businessId} />}
+    {formId === 'new' ? <><h1>Add inquiry form</h1><div className="desktop-only"><FormEditor businessId={businessId} /></div><p className="phone-only notice">Use a desktop to create or edit inquiry forms.</p></> : formId ? submissionId ? <Submission businessId={businessId} formId={formId as Id<'inquiryForms'>} submissionId={submissionId as Id<'inquirySubmissions'>} /> : <FormDetail businessId={businessId} formId={formId as Id<'inquiryForms'>} /> : <FormList businessId={businessId} />}
   </>;
 }
 
 function FormList({ businessId }: { businessId: Id<'businesses'> }) {
   const forms = useQuery(api.forms.list, { businessId });
-  return <><h1>Inquiry forms</h1><p>Collect information from visitors and privately review their responses. Saving changes prepares a draft; publish your website to update the forms visitors see.</p><Link className="button" href={`/dashboard/${businessId}/forms/new`}>Add form</Link>
+  return <><h1>Inquiry forms</h1><p>Collect information from visitors and privately review their responses. Saving changes prepares a draft; publish your website to update the forms visitors see.</p><p className="phone-only notice">Review responses here. Use a desktop to create or edit inquiry forms.</p><Link className="button desktop-only" href={`/dashboard/${businessId}/forms/new`}>Add form</Link>
     {!forms ? <p role="status">Loading forms…</p> : !forms.length ? <p>No forms yet. Add a form to get started.</p> : <ul className="customer-list">{forms.map(form => <li className="card" key={form._id}><h2><Link href={`/dashboard/${businessId}/forms/${form._id}`}>{form.draft.title}</Link></h2><p>{form.publishedRevision === undefined ? 'Draft only' : form.publishedRevision === form.revision ? 'Saved version published' : 'Unpublished changes'}</p></li>)}</ul>}
   </>;
 }
@@ -39,7 +39,7 @@ function FormList({ businessId }: { businessId: Id<'businesses'> }) {
 function FormDetail({ businessId, formId }: { businessId: Id<'businesses'>; formId: Id<'inquiryForms'> }) {
   const form = useQuery(api.forms.get, { businessId, formId });
   if (!form) return <p role="status">Loading form…</p>;
-  return <><h1>{form.draft.title}</h1><p role="status">Form draft saved. Publish your website to make it public.</p><p>Forms appear only when inquiry forms are enabled in your published capability choices. Existing responses keep their original questions and choices.</p><FormEditor key={form.revision} businessId={businessId} form={form} /><Submissions businessId={businessId} formId={formId} /></>;
+  return <><h1>{form.draft.title}</h1><p role="status">Form draft saved. Publish your website to make it public.</p><p>Forms appear only when inquiry forms are enabled in your published capability choices. Existing responses keep their original questions and choices.</p><p className="phone-only notice">Review responses here. Use a desktop to edit this inquiry form.</p><div className="desktop-only"><FormEditor key={form.revision} businessId={businessId} form={form} /></div><Submissions businessId={businessId} formId={formId} /></>;
 }
 
 function FormEditor({ businessId, form }: { businessId: Id<'businesses'>; form?: Doc<'inquiryForms'> }) {

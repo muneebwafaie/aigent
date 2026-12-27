@@ -355,7 +355,11 @@ test('bounded attention discloses omitted work and activity filters hide irrelev
   const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
   await expect(attention.getByText('No attention items in this snapshot.', { exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Incomplete view:' })).toBeVisible();
-  await page.getByRole('link', { name: 'All inquiry responses', exact: true }).click();
+  await page.goto(`/dashboard/${owner.businessId}`);
+  const overview = page.getByRole('region', { name: 'Business overview', exact: true });
+  await expect(overview.getByRole('region', { name: 'Needs attention', exact: true })).toContainText('No attention items in this snapshot.');
+  await expect(overview.getByRole('status').filter({ hasText: 'Incomplete view:' })).toBeVisible();
+  await overview.getByRole('link', { name: 'All inquiry responses', exact: true }).click();
   await page.getByRole('link', { name: 'Alteration inquiry', exact: true }).click();
   await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Review submission', exact: true })).toHaveCount(40);

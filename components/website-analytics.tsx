@@ -32,15 +32,29 @@ function Analytics({ businessId }: { businessId: Id<'businesses'> }) {
     </section>
     <p>Conversions count distinct saved records even if content repeats. Exact order retries reuse one record. Separate successful inquiry or booking writes remain separate records. Failed operations, previews, private-page reads and reloads add no conversion signal.</p>
     <p>Traffic is unverified and may include bots. JavaScript or storage blocking can omit visits. Anonymous traffic can exhaust the daily allowance; this is a storage bound, not bot detection. Traffic is kept for up to 35 days. Conversion records follow their existing retention rules.</p>
-    <Integration businessId={businessId} />
+    <p className="phone-only notice">Use a desktop to configure an optional analytics provider. Built-in reports are available here.</p><div className="desktop-only"><Integration businessId={businessId} /></div>
     {traffic && <section className="card" aria-label="Daily storefront traffic"><h2>Daily storefront traffic</h2><div className="analytics-days">{traffic.daily.map(row => <div key={row.day}><span>{new Date(row.day * dayMs).toISOString().slice(0, 10)}</span><meter aria-label={`Visits on ${new Date(row.day * dayMs).toISOString().slice(0, 10)}`} min={0} max={Math.max(1, ...traffic.daily.map(day => day.visits))} value={row.visits} /><span>{row.visits}{row.capped ? ' (capped)' : ''}</span></div>)}</div></section>}
   </>;
 }
+// The overview uses the same reporting queries and completeness contract as the full report.
+export function WebsiteMetrics({ businessId, compact = false }: { businessId: Id<'businesses'>; compact?: boolean }) {
+  const [throughDay, setThroughDay] = useState(() => Math.floor(Date.now() / dayMs));
+  useEffect(() => { const timer = setInterval(() => setThroughDay(Math.floor(Date.now() / dayMs)), 60_000); return () => clearInterval(timer); }, []);
+  const args = { businessId, days: 7 as const, throughDay };
+  const traffic = useQuery(api.analytics.traffic, args);
+  return <div className={compact ? 'grid compact-metrics' : 'grid'}>
+    <article className="card"><h3>Storefront visits</h3><p className="analytics-number" aria-label="Storefront visits">{traffic?.visits ?? 'Loading…'}</p>{traffic?.capped && <p className="notice">Traffic capped: at least one day reached the 1,000-visit pilot allowance.</p>}</article>
+    <Conversion args={args} workflow="orders" title="Saved order requests" definition="" />
+    <Conversion args={args} workflow="appointments" title="Website bookings" definition="" />
+    <Conversion args={args} workflow="inquiries" title="Saved inquiries" definition="" />
+  </div>;
+}
+
 function Conversion({ args, workflow, title, definition }: { args: { businessId: Id<'businesses'>; days: 1 | 7 | 30; throughDay: number }; workflow: 'orders' | 'appointments' | 'inquiries'; title: string; definition: string }) {
   const result = useQuery(api.analytics.conversions, { ...args, workflow });
   if (!result) return <p role="status">Loading {title.toLowerCase()}…</p>;
   if (!result.visible) return null;
-  return <article className="card"><h2>{title}</h2><p className="analytics-number" aria-label={title}>{result.count ?? 'Unavailable'}</p><p>{definition}</p>{result.count === null && <p className="notice">This period exceeds the 1,000-row or 2 MB reporting budget. Choose a shorter period; no partial total is shown.</p>}</article>;
+  return <article className="card"><h2>{title}</h2><p className="analytics-number" aria-label={title}>{result.count ?? 'Unavailable'}</p>{definition && <p>{definition}</p>}{result.count === null && <p className="notice">This period exceeds the 1,000-row or 2 MB reporting budget. Choose a shorter period; no partial total is shown.</p>}</article>;
 }
 
 function Integration({ businessId }: { businessId: Id<'businesses'> }) {

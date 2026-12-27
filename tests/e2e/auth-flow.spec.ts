@@ -23,7 +23,7 @@ test('email verification codes return an owner to the requested workspace and ig
 
 test('return navigation accepts only workspace paths', async ({ page }) => {
   await signIn(page, 'a');
-  for (const returnTo of ['https://example.org/outside', '//example.org', '/dashboard/../sign-in', '/dashboard?next=outside', '/dashboard-elsewhere', '/dashboard/placeholder/finances/extra', '/dashboard/placeholder/finances?next=outside', '/dashboard\\outside', '/dashboard\n']) {
+  for (const returnTo of ['https://example.org/outside', '//example.org', '/dashboard/../sign-in', '/dashboard?next=outside', '/dashboard-elsewhere', '/dashboard/placeholder/preview/extra', '/dashboard/placeholder/preview#outside', '/dashboard/placeholder/availability?businessId=other', '/dashboard/placeholder/finances/extra', '/dashboard/placeholder/finances?next=outside', '/dashboard\\outside', '/dashboard\n']) {
     await page.goto(`/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
     await expect(page).toHaveURL('/dashboard');
   }

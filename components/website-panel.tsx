@@ -12,7 +12,7 @@ import { WebsiteEditor } from './website-editor';
 import { WebsiteContent } from './website-content';
 import { PrivateImage } from './website-images';
 
-export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<'businesses'>; storefrontOrigin?: { protocol: string; port: string } }) {
+export function WebsitePanel({ businessId, storefrontOrigin, previewOnly = false }: { previewOnly?: boolean; businessId: Id<'businesses'>; storefrontOrigin?: { protocol: string; port: string } }) {
   const website = useQuery(api.sites.getDraft, { businessId });
   const capabilities = useQuery(api.capabilities.get, { businessId });
   const saveDraft = useMutation(api.sites.saveDraft);
@@ -66,25 +66,27 @@ export function WebsitePanel({ businessId, storefrontOrigin }: { businessId: Id<
   }
 
   return <section className="card" aria-label="Website">
-    <h2>Website</h2>
-    <p>Prepare your website, save your draft and preview it privately before publication.</p>
+    <h2>{previewOnly ? "Saved website preview" : "Website"}</h2>
+    <p>{previewOnly ? "Private preview of your saved draft. Use a desktop to edit and publish your website." : "Prepare your website, save your draft and preview it privately before publication."}</p>
     <span className="status">{website.publishedAt ? 'Published' : 'Not published'}</span>
-    <form onSubmit={saveAddress} key={website.hostname ?? 'no-address'}>
+    {!previewOnly && <div className="desktop-only"><form onSubmit={saveAddress} key={website.hostname ?? 'no-address'}>
       <label htmlFor="website-hostname">Website hostname</label>
       <input id="website-hostname" name="hostname" defaultValue={website.hostname ?? ''} placeholder={`your-business.${website.suffix}`} required disabled={addressSaving} maxLength={253} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="website-address-help" />
       <p id="website-address-help">Choose an address ending in .{website.suffix}. Changing a live website's address takes effect immediately; its saved content stays the same.</p>
       <div className="actions"><button disabled={addressSaving}>{addressSaving ? 'Saving address…' : 'Save website address'}</button></div>
       <p aria-live="polite">{addressMessage}</p>
     </form>
+    </div>}
     {website.hostname && website.publishedAt && <p><a href={`${storefrontOrigin?.protocol ?? 'https:'}//${website.hostname}${storefrontOrigin?.port ? `:${storefrontOrigin.port}` : ''}/`} target="_blank" rel="noreferrer">Open published website</a></p>}
-    <WebsiteEditor businessId={businessId} mediaBase={website.mediaBase} onBusy={setUploading} key={JSON.stringify(draft)} draft={draft} saving={saving} onDirty={() => setDirty(true)} onSave={save} />
-    <div className="actions"><button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button></div>
-    <p>Publication uses your saved draft. Save any changes before publishing.</p>
+    {!previewOnly && <div className="desktop-only"><WebsiteEditor businessId={businessId} mediaBase={website.mediaBase} onBusy={setUploading} key={JSON.stringify(draft)} draft={draft} saving={saving} onDirty={() => setDirty(true)} onSave={save} /></div>}
+    {!previewOnly && <div className="actions"><button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button></div>}
+    {!previewOnly && <div className="desktop-only"><p>Publication uses your saved draft. Save any changes before publishing.</p>
     {!capabilities.approved && <p><a href="#business-capabilities">Preview and approve your capability choices</a> before publishing.</p>}
     {!website.templateEligible && <p className="notice">{template.name} is not included with Basic. Choose an included template and save your draft before publishing.</p>}
     <button disabled={saving || uploading || addressSaving || dirty || !website.saved || !website.hostname || !capabilities.approved || !website.templateEligible} onClick={publishWebsite}>{saving ? 'Working…' : 'Publish website'}</button>
     <p aria-live="polite">{message}</p>
-    {preview && <section className="card site-content" aria-label="Draft preview">
+    </div>}
+    {(previewOnly || preview) && <section className="card site-content" aria-label="Draft preview">
       <div className="eyebrow">Private · saved draft preview</div>
       <p>Saved template: {template.name}</p>
       <TemplateAdjustments design={draft.design ?? defaultDesign()} />

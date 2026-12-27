@@ -7,6 +7,7 @@ import { OwnerWorkspace } from './workspace';
 import { OwnerOrder } from './order-owner';
 import { OwnerAppointment } from './appointment-owner';
 import { VariantStock } from './online-stock';
+import { AppointmentAvailability } from './appointment-availability';
 
 export function OwnerOrderRecord({ businessId, orderId }: { businessId: string; orderId: string }) {
   const destination = `/dashboard/${businessId}/orders/${orderId}`;
@@ -34,4 +35,8 @@ function StockRecord(reference: { businessId: Id<'businesses'>; productId: Id<'p
   const label = useQuery(api.stock.describe, reference);
   if (!label) return <p>Loading stock record…</p>;
   return <section className="card online-stock" aria-label="Online stock allocation"><h1>{label.productName || 'Untitled product'}</h1><h2>{label.size || 'No size'} · {label.color || 'No color'}</h2><VariantStock {...reference} /></section>;
+}
+
+export function OwnerAvailability({ businessId }: { businessId: string }) {
+  return <OwnerWorkspace businessId={businessId} destination={`/dashboard/${businessId}/availability`}><Link href={`/dashboard/${businessId}`}>Back to overview</Link><h1>Limited availability</h1><p>Add or remove business-wide breaks and time off. Use a desktop for working hours, capacity, services and staff configuration. Existing appointments keep their booked times; review any resulting conflicts.</p><Link href={`/dashboard/${businessId}/activity`}>Review attention and activity</Link><AppointmentAvailability businessId={businessId as Id<'businesses'>} /></OwnerWorkspace>;
 }

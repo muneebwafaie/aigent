@@ -37,7 +37,7 @@ test('owner opens an online allocation on a phone and its private history explai
     await expect(shirt.getByText('Available online: 0', { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/dashboard/${businessId}/products`);
-    await page.getByRole('button', { name: 'Edit Allocated linen shirt', exact: true }).click();
+    await page.getByRole('button', { name: 'Update stock: Allocated linen shirt', exact: true }).click();
     const stock = page.getByRole('region', { name: 'Online stock allocation', exact: true });
     await stock.getByLabel('Stock variant', { exact: true }).selectOption(draft.variants[0].id);
     await expect(stock).toContainText('Shop stock is outside Basic');
@@ -82,7 +82,7 @@ test('owner opens an online allocation on a phone and its private history explai
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.reload();
-    await page.getByRole('button', { name: 'Edit Allocated linen shirt', exact: true }).click();
+    await page.getByRole('button', { name: 'Update stock: Allocated linen shirt', exact: true }).click();
     await stock.getByLabel('Stock variant', { exact: true }).selectOption(draft.variants[0].id);
     await expect(stock).toContainText('Available online: 2');
     await expect(stock).toContainText('Seven blue shirts set aside');

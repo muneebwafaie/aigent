@@ -25,7 +25,7 @@ Saved original requests/bookings and their recorded decisions remain visible aft
 
 ## Navigation contract for essential phone workflows (#33)
 
-`/dashboard/:businessId/activity` is the owner overview. Links to orders and appointments use `/dashboard/:businessId/orders/:orderId` and `/dashboard/:businessId/appointments/:appointmentId`. Stock links use `/dashboard/:businessId/products/:productId/stock/:variantId`. Inquiries retain `/dashboard/:businessId/forms/:formId/submissions/:submissionId`. These destinations load by exact ID and reuse the existing operational controls; the first source-list page does not limit reachability.
+`/dashboard/:businessId/activity` is the owner overview; #33 also places a compact version first on the phone business workspace. Dedicated `/dashboard/:businessId/preview` and `/dashboard/:businessId/availability` destinations reuse the saved-draft renderer and limited availability editor. Links to orders and appointments use `/dashboard/:businessId/orders/:orderId` and `/dashboard/:businessId/appointments/:appointmentId`. Stock links use `/dashboard/:businessId/products/:productId/stock/:variantId`. Inquiries retain `/dashboard/:businessId/forms/:formId/submissions/:submissionId`. These destinations load by exact ID and reuse the existing operational controls; the first source-list page does not limit reachability.
 
 The sign-in return allowlist accepts only these exact path shapes, alongside existing workspace destinations. Query strings, fragments and private bearer links do not authorize a business or survive as owner destinations. Each backend read independently requires active membership and checks the actual referenced record's business/product/form relationship. Navigation adds no access rights.
 

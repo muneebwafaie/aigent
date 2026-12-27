@@ -107,3 +107,28 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .customer-history select { max-width:100%; padding:.8rem; font:inherit; }
 
 .business-activity { min-width:0; overflow-wrap:anywhere; }
+
+/* Owner operations stay readable and reachable on narrow touch screens. */
+.phone-only { display:none; }
+.owner-workspace { overflow-wrap:anywhere; }
+.owner-workspace fieldset { min-width:0; max-width:100%; }
+.owner-workspace input, .owner-workspace textarea { min-width:0; }
+.compact-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
+.compact-metrics .card { margin:0; padding:1rem; }
+.compact-metrics h2, .compact-metrics h3 { font-size:1rem; margin:0; }
+.compact-metrics .analytics-number { font-size:1.6rem; }
+.overview-navigation a { display:flex; align-items:center; min-height:44px; padding:.5rem .75rem; border:1px solid var(--border); border-radius:6px; background:white; }
+.business-overview summary { cursor:pointer; padding:.6rem 0; }
+@media(max-width:700px) {
+  .phone-only { display:block; }
+  .desktop-only { display:none !important; }
+  .owner-workspace { padding:1.25rem 1rem 3rem; }
+  .owner-workspace .card { padding:1rem; }
+  .owner-workspace .card .card { padding:.85rem; }
+  .owner-workspace button, .owner-workspace select, .owner-workspace input:not([type="checkbox"]) { min-height:44px; max-width:100%; }
+  .owner-workspace a { display:inline-block; min-height:44px; padding-block:.5rem; }
+  .owner-workspace .overview-navigation { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+  .owner-workspace .overview-navigation a { display:flex; }
+  .owner-workspace .actions { gap:.75rem; }
+  .owner-workspace .analytics-days > div { grid-template-columns:6rem minmax(0,1fr) 3.5rem; }
+}

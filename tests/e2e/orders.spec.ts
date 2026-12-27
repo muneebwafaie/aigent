@@ -501,7 +501,7 @@ test('owner acceptance commits every saved line once and private links retain ac
     expect((await shop.client.query(api.stock.history, { ...ref, paginationOpts: { numItems: 20, cursor: null } })).page).toEqual(history.page);
   }
   await page.goto(`/dashboard/${shop.businessId}/products`);
-  await page.getByRole('button', { name: 'Edit Pickup linen', exact: true }).click();
+  await page.getByRole('button', { name: 'Update stock: Pickup linen', exact: true }).click();
   const stockPanel = page.getByRole('region', { name: 'Online stock allocation', exact: true });
   await stockPanel.getByLabel('Stock variant', { exact: true }).selectOption(shop.product.variants[0].id);
   await containsText(stockPanel, 'Committed to accepted orders: 2');
