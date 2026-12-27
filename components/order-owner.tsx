@@ -32,7 +32,7 @@ function OwnerOrders({ businessId }: { businessId: Id<'businesses'> }) {
     {orders.status === 'CanLoadMore' && <button onClick={() => orders.loadMore(20)}>Load more order requests</button>}</section>;
 }
 type OwnerOrderView = ReturnType<typeof usePaginatedQuery<typeof api.orders.ownerList>>['results'][number];
-function OwnerOrder({ businessId, order }: { businessId: Id<'businesses'>; order: OwnerOrderView }) {
+export function OwnerOrder({ businessId, order }: { businessId: Id<'businesses'>; order: OwnerOrderView }) {
   const revoke = useMutation(api.orders.revokeLink), reissue = useAction(api.orderLinks.reissue);
   const accept = useMutation(api.orders.accept), reject = useMutation(api.orders.reject);
   const fulfill = useMutation(api.orders.fulfill);

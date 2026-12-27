@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
@@ -71,6 +72,7 @@ async function moveBooking(ctx: MutationCtx, booking: Doc<'appointments'>, start
   if (startsAt === booking.startsAt) return;
   const context = await destinationContext(ctx, booking, actor === 'owner');
   const destination = await admitAppointment(ctx, { ...context, startsAt });
+  await ctx.db.insert('appointmentReschedules', { businessId: booking.businessId, appointmentId: booking._id, fromStartsAt: booking.startsAt, startsAt, changedAt: appointmentNow(), actor });
   // Move only the scheduled interval. Commercial, contact, source and resource
   // snapshots remain those the visitor booked, even when current names change.
   await ctx.db.patch('appointments', booking._id, { startsAt: destination.startsAt, timeZone: destination.timeZone,
@@ -115,5 +117,17 @@ export const ownerAvailability = query({
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.businessId);
     return destinationSlots(ctx, await ownedAppointment(ctx, args.businessId, args.appointmentId), args.date, args.currentMinute, true);
+  },
+});
+
+// Authoritative change history extends existing saved confirmation/cancellation,
+// rather than replacing older workflow records with a new generic event ledger.
+export const history = query({
+  args: { businessId: v.id('businesses'), appointmentId: v.id('appointments'), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { businessId, appointmentId, paginationOpts }) => {
+    await requireOwner(ctx, businessId);
+    await ownedAppointment(ctx, businessId, appointmentId);
+    const result = await ctx.db.query('appointmentReschedules').withIndex('by_appointment', q => q.eq('businessId', businessId).eq('appointmentId', appointmentId)).order('desc').paginate(paginationOpts);
+    return { ...result, page: result.page.map(row => ({ id: row._id, fromStartsAt: row.fromStartsAt, startsAt: row.startsAt, changedAt: row.changedAt, actor: row.actor })) };
   },
 });

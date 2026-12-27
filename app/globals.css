@@ -105,3 +105,5 @@ main.website-design { min-height:100vh; padding-top:clamp(3rem,10vw,7rem); }
 .finance-amounts dd { margin: .25rem 0 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .customer-history { min-width:0; overflow-wrap:anywhere; }
 .customer-history select { max-width:100%; padding:.8rem; font:inherit; }
+
+.business-activity { min-width:0; overflow-wrap:anywhere; }

@@ -1,0 +1,68 @@
+# Owner attention and business activity (#30)
+
+The workspace's **Attention and activity** destination separates unresolved operational work from historical events. It reads the authoritative workflows; there is no notification provider or second transaction-status system. A notification delivery failure, if later implemented, needs its own follow-up state and must never undo a valid transaction.
+
+## Minimal attention rules
+
+- Requested orders need an acceptance decision unless cancellation is confirmed. Outside-coverage orders need a quote or explicit agreement to the current quote; rejected or confirmed-cancelled requests need neither.
+- Requested cancellation needs an owner decision. Confirmed cancellation is distinct from a request and from a refund.
+- Approved returns without explicit sellable restock remain return work. Only received sellable merchandise should be restocked. Refund/payment never supplies that confirmation.
+- A paid confirmed cancellation or approved return needs a refund decision until full approval; approved refunds need actual external-refund recording until the immutable refund exists. Approval is never reported as money returned.
+- Cancelled appointments with an actual receipt and no recorded refund need a separate external-refund review; cancellation is never payment.
+- Active appointment configuration differences use the same conflict review and commitment/admission rules as the source appointment. Acknowledged booked-term differences clear review work; active resource conflicts remain until the actual conflict resolves.
+- Inquiry responses need explicit review on their existing private response page. Viewing alone does not mark a response reviewed.
+- A pending request with less available online allocation than its saved quantity needs stock review, including after capability withdrawal. A currently published variant with zero available online units needs allocation review. Zero includes uninitialized allocation and fully committed stock. There is no invented low-stock threshold or shop-stock entitlement. Withdrawn variants without outstanding request shortages are excluded; historical orders retain their own work after commerce withdrawal.
+
+Enabled means current published capabilities, or the selected draft before first publication. Existing outstanding work remains relevant after withdrawal. Attention is advisory; source mutations retain their own authorization, current-version and atomic availability checks. Accepted unpaid/unfulfilled work remains accessible through source records; the minimal attention rules do not invent payment deadlines.
+
+## Coverage and chronology
+
+The snapshot scans a bounded newest-50 prefix per authoritative source, with sentinel detection. Conflict inspection covers the first 20 active commitments within the next 50 scheduled records, starting one maximum protected interval (24 hours) before the advisory current minute. Stock review covers at most 50 distinct variants, considering pending requests before the newest 50 published products. Any omitted source prefix, conflict candidate or variant review marks the view incomplete. The UI states these bounds, and partial views explicitly say older work/events may be absent. This is a technical query bound, not a plan allowance or claim that there is no other work. The source panels retain cursor pagination.
+
+Activity is newest event first with a stable ID tie-breaker. Type, original transaction source and inclusive UTC calendar dates filter activity independently of attention. Dates use event timestamps, not the original record creation time for later actions. Money entries are actual recorded receipt/refund timestamps, quotes and agreements retain their independent times, and immutable stock movements use their insertion timestamp. Inquiry answers, contact information, bearer material, operation/review keys and private finance notes do not enter the snapshot projection.
+
+Saved original requests/bookings and their recorded decisions remain visible after resolution. Rescheduling requires its own append-only authoritative change journal because the prior workflow only retained the latest interval; old unrecorded moves cannot be reconstructed. The UI discloses that earlier reschedule history is unavailable. Failed/no-op/retried changes append nothing. Existing booking confirmation, cancellation, attendance and money history remains derived from its original records.
+
+## Navigation contract for essential phone workflows (#33)
+
+`/dashboard/:businessId/activity` is the owner overview. Links to orders and appointments use `/dashboard/:businessId/orders/:orderId` and `/dashboard/:businessId/appointments/:appointmentId`. Stock links use `/dashboard/:businessId/products/:productId/stock/:variantId`. Inquiries retain `/dashboard/:businessId/forms/:formId/submissions/:submissionId`. These destinations load by exact ID and reuse the existing operational controls; the first source-list page does not limit reachability.
+
+The sign-in return allowlist accepts only these exact path shapes, alongside existing workspace destinations. Query strings, fragments and private bearer links do not authorize a business or survive as owner destinations. Each backend read independently requires active membership and checks the actual referenced record's business/product/form relationship. Navigation adds no access rights.
+
+## Verification
+
+Approved seam: actual owner UI and public application Convex APIs on isolated real persisted Convex, using the already approved Clerk development instance and shared E2E lock. Evidence is recorded after execution.
+
+Initial inquiry red: setup passed and the real 22-response journey timed out at the absent **Attention and activity** link (2.2 minutes). After implementation the same phone journey passed with setup, **2 checks in 28.4 seconds**, including the exact earliest response, explicit review, cleared attention, retained received/reviewed events and no horizontal overflow. Fixture `/tmp/aigent-e2e-929qHq` was cleaned by the wrapper. The next focused order red passed setup and failed at the absent pending-order attention item after 22 real requests (**29.1 seconds**); this is not a passing order journey.
+
+The order implementation reached and successfully rejected the exact older record on its first rerun, then exposed an overly exact text locator (the status is part of a combined status paragraph). After correcting that locator, the focused order run passed **2 checks in 28.1 seconds**. The delivery/adjustment tracer then failed at missing outside-coverage attention (**24.7 seconds**). Its green rerun passed **2 checks in 27.4 seconds**: quote offer and exact agreement clear quote work; cancellation request stays pending until owner confirmation; withdrawal retains outstanding work; refund approval creates no payment event; actual refund clears refund work; explicit sellable restock clears return work while all original/later events remain. It verifies native receipt/quote timestamps, excludes private finance/contact/bearer fields, and exercises activity type/date filtering.
+
+Two appointment attempts failed before exercising the intended UI because setting the authenticated browser clock to 2030 invalidated its Clerk session. These are fixture failures, not evidence of missing conflict behavior. The corrected test keeps owner authentication on actual wall time, advances only the disposable backend adapter, and uses the public owner reschedule operation for controlled-time changes. It then passed **2 checks in 46.9 seconds**: two real overlapping bookings conflict after capacity reduction; concurrent exact acknowledgement remains one history decision and cannot hide the resource conflict; restoring capacity clears attention; a record beyond the first appointment page loads directly; the source page shows its new reschedule journal; repeated/failed moves add no event; later action times differ from original confirmation; cancellation creates separate paid-refund work; actual external refund clears it while all events remain. Source filtering and projection privacy also passed.
+
+
+The stock tracer failed at missing zero-allocation attention (**24.3 seconds**) and then passed **2 checks in 26.1 seconds**. It verifies zero rather than an invented low-stock threshold, shortages for a pending request after capability withdrawal, exact older-product/variant navigation, phone overflow, existing stock adjustment/history controls and sign-in return. The independent authorization selection passed **2 checks in 41.5 seconds**, including direct foreign references, valid private-bearer read without owner authority, outsiders, revocation even after a completed review, idempotent concurrent inquiry review, query/fragment non-authority and projection privacy. The bounded selection passed **2 checks in 28.2 seconds**: 52 actual responses produce an explicitly incomplete newest-50 view; reviewing those 50 does not claim all work is complete; the omitted oldest response remains reachable through paginated source records; irrelevant capability types/navigation are hidden; repeated snapshots are deterministic.
+
+## Pilot limits and source-workflow boundaries
+
+This is an explicitly bounded operational snapshot, not a scalable complete/lifetime activity index. Older outstanding work can be absent when any scan limit is reached; the incomplete banner and paginated source destinations remain available. A future complete overview needs a maintained authoritative projection/backfill or merged pagination rather than removing the disclosure. No prior unrecorded appointment moves are reconstructed.
+
+Attention has no independent dismiss button. The source workflows currently provide full refunds and sellable-return restocking, without a persisted keep-payment decision or a close-without-restock disposition for unsellable returns. Those cases stay visible for review; owners must never record a refund that did not happen or restock unsellable goods merely to clear attention. This slice adds no automatic refund policy or invented disposition status.
+
+The affected production selection completed the optimized Next build and passed **20 of 21 checks in 6.1 minutes**. All four selected appointment regressions, the other six new attention journeys, safe return navigation, four existing inquiry journeys and four existing order journeys passed. The remaining bounded-view journey correctly showed the incomplete banner and reviewed 50 responses, but its last-link click raced the newly requested source page and opened the current last response before all 52 rows loaded. This attempt is not an entirely passing suite. The test now waits for 40 then 52 source links before selecting the oldest response. The progressing suite was allowed to finish.
+
+```sh
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e -- attention.spec.ts forms.spec.ts orders.spec.ts appointments.spec.ts auth-flow.spec.ts -g 'phone owner reviews|old pending order|delivery agreement|actual appointment conflicts|zero allocation|attention and exact|bounded attention|an owner configures a form|concurrent businesses isolate published forms|only published approved capabilities|an owner can load older private submissions|phone owner fulfills|owner acceptance commits|private cancellation request is owner reviewed|owner approves a full merchandise return|private rescheduling keeps|staff private changes retain|private and owner moves share|moves and cancellation refresh|return navigation accepts'
+```
+
+Review also strengthened three attention-absence assertions to wait for the loaded overview, verified that activity filters leave pending attention visible, and made the exact stock destination show its authoritative product/size/color labels. `stock.describe` independently checks owner access and the real product/variant relationship; existing stock balance projections and mutations are unchanged. The focused production follow-up covers these changes, the additional label authorization checks and the corrected pagination case; unrelated passing regressions are not repeated.
+
+The focused production follow-up passed **all 6 checks in 1.6 minutes**, including another optimized build, the corrected oldest-response navigation, loaded-view absence assertions, phone stock identity/action/filter behavior and independent stock-label authorization. All 21 scenarios from the affected selection now have passing evidence across that selection and this focused follow-up; the earlier 20/21 attempt remains reported above.
+
+```sh
+E2E_PRODUCTION=1 flock /tmp/aigent-local-e2e.lock npm run test:e2e -- attention.spec.ts -g 'phone owner reviews|old pending order|zero allocation|attention and exact|bounded attention'
+npm run typecheck
+npx tsc --noEmit --project convex/tsconfig.json
+git diff --check
+```
+
+Final root/Convex TypeScript and whitespace checks passed. The branch initially matched, and was merged up to date with, integration `7c6da33c35c73418a1f8b5a5e6be214ea971411f` before production verification and again before handoff. All 16 recorded run fixtures were absent after completion, including production `/tmp/aigent-e2e-UzaZDc` and focused production `/tmp/aigent-e2e-UaN8a9`. Safe PID/PPID/PGID/command-only metadata confirmed the recorded final backend launcher/native backend/worker, Playwright runner and Next server processes and process groups were absent. The wrapper completed development-user cleanup. No progressing suite was cancelled, and no live money/message, new external resource, production auth change, deployment, DNS change, push, PR or GitHub mutation was performed.

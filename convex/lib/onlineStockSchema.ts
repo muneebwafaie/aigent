@@ -12,4 +12,4 @@ export const onlineStockMovements = defineTable({
   reason: v.union(stockReason, v.literal('accepted_sale'), v.literal('fulfilled_sale'), v.literal('cancellation_release'), v.literal('sellable_return')), orderId: v.optional(v.id('orders')),
   quantity: v.number(), note: v.string(), operationId: v.string(), expectedRevision: v.number(), revision: v.number(),
   allocatedBefore: v.number(), allocatedAfter: v.number(), committedBefore: v.number(), committedAfter: v.number(),
-}).index('by_variant_revision', ['variantId', 'revision']).index('by_business_operation', ['businessId', 'operationId']);
+}).index('by_business', ['businessId']).index('by_variant_revision', ['variantId', 'revision']).index('by_business_operation', ['businessId', 'operationId']);

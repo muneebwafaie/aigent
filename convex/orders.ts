@@ -118,15 +118,25 @@ export const saveRequest = internalMutation({
     return { orderId };
   },
 });
+async function ownerOrderView(ctx: QueryCtx, order: Doc<'orders'>) {
+  const receipt = await receiptFor(ctx, order), refund = await refundFor(ctx, order);
+  return { ...orderView(order, receipt, refund), refundApprovalAudit: order.refundApproval ?? null, refundAudit: refund ? { refundId: refund._id, receiptId: refund.receiptId, actorId: refund.actorId, operationId: refund.operationId, reference: refund.reference, note: refund.note, approvedAt: refund.approvedAt, approvedBy: refund.approvedBy } : null, returnAudit: order.returnApproval ? { ...order.returnApproval, restock: order.returnRestock ?? null } : null, cancellationAudit: order.cancellationOperationId ? { actorId: order.cancellationResolvedBy, operationId: order.cancellationOperationId } : null, hasPrivateLink: !!order.tokenHash,
+    receiptAudit: receipt ? { receiptId: receipt._id, actorId: receipt.actorId, reference: receipt.reference, note: receipt.note, operationId: receipt.operationId } : null };
+}
+export const ownerGet = query({
+  args: { businessId: v.id('businesses'), orderId: v.id('orders') },
+  handler: async (ctx, { businessId, orderId }) => {
+    await requireOwner(ctx, businessId);
+    return ownerOrderView(ctx, await ownedOrder(ctx, businessId, orderId));
+  },
+});
 export const ownerList = query({
   args: { businessId: v.id('businesses'), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { businessId, paginationOpts }) => {
     await requireOwner(ctx, businessId);
     const result = await ctx.db.query('orders').withIndex('by_business', q => q.eq('businessId', businessId)).order('desc').paginate(paginationOpts);
     return { ...result, page: await Promise.all(result.page.map(async order => {
-      const receipt = await receiptFor(ctx, order), refund = await refundFor(ctx, order);
-      return { ...orderView(order, receipt, refund), refundApprovalAudit: order.refundApproval ?? null, refundAudit: refund ? { refundId: refund._id, receiptId: refund.receiptId, actorId: refund.actorId, operationId: refund.operationId, reference: refund.reference, note: refund.note, approvedAt: refund.approvedAt, approvedBy: refund.approvedBy } : null, returnAudit: order.returnApproval ? { ...order.returnApproval, restock: order.returnRestock ?? null } : null, cancellationAudit: order.cancellationOperationId ? { actorId: order.cancellationResolvedBy, operationId: order.cancellationOperationId } : null, hasPrivateLink: !!order.tokenHash,
-        receiptAudit: receipt ? { receiptId: receipt._id, actorId: receipt.actorId, reference: receipt.reference, note: receipt.note, operationId: receipt.operationId } : null };
+      return ownerOrderView(ctx, order);
     })) };
   },
 });

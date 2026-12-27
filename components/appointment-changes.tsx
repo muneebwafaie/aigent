@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '@/convex/_generated/dataModel';
@@ -79,4 +79,16 @@ function ChangeTimes({ date, setDate, slots, busy, move, owner }: { date: string
     <fieldset disabled={busy}><legend>Available reschedule starts</legend>{slots === undefined ? <p role="status">Checking destination availability…</p> : !slots?.starts.length ? <p>No available destination times. Choose another date or contact the business.</p> : <div className="actions">{slots.starts.map(start => <button type="button" key={start} className={selected === start ? '' : 'secondary'} aria-pressed={selected === start} onClick={() => setSelected(start)}>{label(start)}</button>)}</div>}</fieldset>
     <button disabled={busy || selected === null || !slots?.starts.includes(selected)}>{owner ? 'Reschedule appointment as owner' : 'Reschedule appointment'}</button>
   </form>;
+}
+
+export function AppointmentChangeHistory({ businessId, appointmentId, timeZone }: { businessId: Id<'businesses'>; appointmentId: Id<'appointments'>; timeZone: string }) {
+  const [open, setOpen] = useState(false);
+  return <section aria-label="Reschedule history"><button className="secondary" aria-expanded={open} onClick={() => setOpen(value => !value)}>Reschedule history</button>{open && <RecordedMoves businessId={businessId} appointmentId={appointmentId} timeZone={timeZone} />}</section>;
+}
+function RecordedMoves({ businessId, appointmentId, timeZone }: { businessId: Id<'businesses'>; appointmentId: Id<'appointments'>; timeZone: string }) {
+  const history = usePaginatedQuery(api.appointmentChanges.history, { businessId, appointmentId }, { initialNumItems: 20 });
+  return <><p>Earlier unrecorded reschedules are unavailable. Saved confirmation, cancellation and money records remain separate.</p>
+    {history.results.map(row => <p key={row.id}>Rescheduled by {row.actor} at {appointmentTime(row.changedAt, timeZone)}: {appointmentTime(row.fromStartsAt, timeZone)} → {appointmentTime(row.startsAt, timeZone)}</p>)}
+    {history.status === 'LoadingFirstPage' ? <p>Loading reschedules…</p> : !history.results.length && <p>No recorded reschedules.</p>}
+    {history.status === 'CanLoadMore' && <button onClick={() => history.loadMore(20)}>Older reschedules</button>}</>;
 }

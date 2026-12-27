@@ -2,7 +2,7 @@ import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 import { query, mutation, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
-import { requireOwner } from './lib/access';
+import { requireIdentity, requireOwner } from './lib/access';
 import { formDefinitionValidator, formAnswerValidator, type FormDefinition } from './lib/inquiryFormSchema';
 import { normalizeHostname } from './lib/hostname';
 import { registeredSite } from './sites';
@@ -126,5 +126,19 @@ export const getSubmission = query({
     const submission = await ctx.db.get('inquirySubmissions', submissionId);
     if (!submission || submission.businessId !== businessId || submission.formId !== formId) throw new ConvexError('Submission unavailable.');
     return submission;
+  },
+});
+
+// Review is explicit; opening a response never changes its state or answers.
+export const markReviewed = mutation({
+  args: { businessId: v.id('businesses'), formId: v.id('inquiryForms'), submissionId: v.id('inquirySubmissions') },
+  handler: async (ctx, { businessId, formId, submissionId }) => {
+    await ownedForm(ctx, businessId, formId);
+    const item = await ctx.db.get('inquirySubmissions', submissionId);
+    if (!item || item.businessId !== businessId || item.formId !== formId) throw new ConvexError('Submission unavailable.');
+    if (item.reviewedAt !== undefined) return;
+    const identity = await requireIdentity(ctx);
+    if (!identity) throw new ConvexError('Sign in again to continue.');
+    await ctx.db.patch('inquirySubmissions', submissionId, { reviewedAt: Date.now(), reviewedBy: identity._id });
   },
 });

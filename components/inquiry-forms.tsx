@@ -90,6 +90,13 @@ function Submissions({ businessId, formId }: { businessId: Id<'businesses'>; for
 
 function Submission({ businessId, formId, submissionId }: { businessId: Id<'businesses'>; formId: Id<'inquiryForms'>; submissionId: Id<'inquirySubmissions'> }) {
   const item = useQuery(api.forms.getSubmission, { businessId, formId, submissionId });
+  const review = useMutation(api.forms.markReviewed);
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function markReviewed() {
+    setBusy(true); setError('');
+    try { await review({ businessId, formId, submissionId }); }
+    catch (error) { setError(failure(error)); } finally { setBusy(false); }
+  }
   if (!item) return <p role="status">Loading submission…</p>;
-  return <><Link href={`/dashboard/${businessId}/forms/${formId}`}>Form and submissions</Link><h1>{item.definition.title} — submission</h1><p>Received {new Date(item._creationTime).toLocaleString()}. Questions are shown as they were when this inquiry was sent.</p><section className="card" aria-label="Submitted answers"><dl>{item.definition.fields.map(field => <div key={field.id}><dt>{field.label}</dt><dd className="customer-notes">{item.answers.find(answer => answer.fieldId === field.id)?.value || 'Not provided'}</dd></div>)}</dl></section><p>This inquiry does not create an order or reserve an appointment.</p></>;
+  return <><Link href={`/dashboard/${businessId}/forms/${formId}`}>Form and submissions</Link><h1>{item.definition.title} — submission</h1><p>Received {new Date(item._creationTime).toLocaleString()}. Questions are shown as they were when this inquiry was sent.</p><section className="card" aria-label="Submitted answers"><dl>{item.definition.fields.map(field => <div key={field.id}><dt>{field.label}</dt><dd className="customer-notes">{item.answers.find(answer => answer.fieldId === field.id)?.value || 'Not provided'}</dd></div>)}</dl></section><p>This inquiry does not create an order or reserve an appointment.</p>{item.reviewedAt !== undefined ? <p>Inquiry reviewed.</p> : <button disabled={busy} onClick={() => void markReviewed()}>Mark reviewed</button>}{error && <p role="alert">{error}</p>}</>;
 }

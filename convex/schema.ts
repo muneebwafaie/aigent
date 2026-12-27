@@ -23,6 +23,11 @@ export default defineSchema({
   assortmentImports, assortmentProductKeys, assortmentVariantKeys,
   onlineStockBalances, onlineStockMovements,
   appointmentConflictReviews,
+  appointmentReschedules: defineTable({
+    businessId: v.id('businesses'), appointmentId: v.id('appointments'),
+    fromStartsAt: v.number(), startsAt: v.number(), changedAt: v.number(),
+    actor: v.union(v.literal('owner'), v.literal('visitor')),
+  }).index('by_business', ['businessId']).index('by_appointment', ['businessId', 'appointmentId']),
   orders, orderSettings, orderReceipts, orderRefunds,
   orderDeliveryQuotes, orderDeliveryAgreements,
   inquiryForms, inquirySubmissions,
