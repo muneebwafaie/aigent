@@ -17,4 +17,4 @@ export const orders = defineTable({
   subtotalPaise: v.number(), pickupFeePaise: v.number(), totalPaise: v.number(),
   shopperName: v.string(), phone: v.string(), pickup: v.object({ method: v.literal('pickup'), instructions: v.string(), arrangement: v.string() }),
   submittedAt: v.number(), submissionHash: v.string(), submissionSignature: v.string(), tokenHash: v.optional(v.string()),
-}).index('by_business', ['businessId']).index('by_business_submission', ['businessId', 'submissionHash']);
+}).index('by_business', ['businessId']).index('by_business_source', ['businessId', 'source']).index('by_business_submission', ['businessId', 'submissionHash']);

@@ -29,7 +29,9 @@ export const cleanSmokeBusiness = internalMutation({
     const assortmentVariants = await ctx.db.query('assortmentVariantKeys').withIndex('by_business_key', q => q.eq('businessId', businessId)).first();
     const forms = await ctx.db.query('inquiryForms').withIndex('by_business', q => q.eq('businessId', businessId)).first();
     const submissions = await ctx.db.query('inquirySubmissions').withIndex('by_business_form', q => q.eq('businessId', businessId)).first();
-    if (orders || orderSettings || customers || products || staff || appointments || services || appointmentSettings || availability || media || imports || importKeys || assortment || assortmentProducts || assortmentVariants || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
+    const analytics = await ctx.db.query('analyticsDays').withIndex('by_business_day', q => q.eq('businessId', businessId)).first();
+    const analyticsSettings = await ctx.db.query('analyticsSettings').withIndex('by_business', q => q.eq('businessId', businessId)).first();
+    if (analyticsSettings || analytics || orders || orderSettings || customers || products || staff || appointments || services || appointmentSettings || availability || media || imports || importKeys || assortment || assortmentProducts || assortmentVariants || forms || submissions) throw new ConvexError('Fixture contains unexpected data; review it before deletion.');
     for (const table of ['websites', 'hostnames', 'capabilitySetups'] as const) {
       for (const row of await ctx.db.query(table).withIndex('by_business', q => q.eq('businessId', businessId)).collect()) await ctx.db.delete(row._id);
     }
